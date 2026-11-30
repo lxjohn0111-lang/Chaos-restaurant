@@ -1,0 +1,42 @@
+<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;background:#222}</style></head>
+<body><script type="module">
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { G, defaultMods } from '/src/core/state.js';
+import { initMaterials } from '/src/gfx/materials.js';
+import { buildVisual } from '/src/models/food.js';
+import { JellyNPC, presetLook, randomLook } from '/src/models/npc.js';
+import { CRITTERS, animateCritter } from '/src/models/critters.js';
+G.mods = defaultMods();
+const r = new THREE.WebGLRenderer({antialias:true}); r.setSize(1400, 800); document.body.appendChild(r.domElement);
+r.toneMapping = THREE.ACESFilmicToneMapping; r.shadowMap.enabled = true;
+G.renderer = r;
+initMaterials();
+const scene = new THREE.Scene(); scene.background = new THREE.Color('#9ab');
+const pm = new THREE.PMREMGenerator(r); scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+const cam = new THREE.PerspectiveCamera(40, 1400/800, 0.01, 100);
+const mode = new URLSearchParams(location.search).get('m') || 'food';
+scene.add(new THREE.HemisphereLight('#fff', '#664', 1.0));
+const d = new THREE.DirectionalLight('#fff', 2.5); d.position.set(2,4,3); d.castShadow = true; scene.add(d);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(20,20), new THREE.MeshStandardMaterial({color:'#ddd'})); floor.rotation.x=-Math.PI/2; floor.receiveShadow = true; scene.add(floor);
+const npcs = [], crit = [];
+if (mode === 'food') {
+  const types = ['plate','bun','bread','hotdog_bun','patty','bacon','sausage','cheese','lettuce','lettuce_chopped','tomato','tomato_sliced','onion','onion_rings','ham','egg','fried_egg','fries_raw','fries','cup','mug','shake','ketchup','mustard','extinguisher','package','gnome','cake'];
+  types.forEach((t,i)=>{ const it={cook:1,cookA:1,cookB:0.3,fill:0.9,flavor:'orange',lid:i%2==0,done:true}; const v=buildVisual(t,it); v.update&&v.update(it); v.root.position.set((i%7)*0.45-1.35, 0, Math.floor(i/7)*0.45-0.7); scene.add(v.root); });
+  cam.position.set(0, 1.6, 1.9); cam.lookAt(0, 0, -0.1);
+} else if (mode === 'npc') {
+  const names = ['alien','ghost','inspector','critic','pirate','wizard','clown','robot','bigfoot','king','zombie','grandma'];
+  for (let i=0;i<12;i++){ const n=new JellyNPC(i<12?presetLook(names[i]):randomLook()); n.root.position.set((i%6)*1.1-2.75,0,Math.floor(i/6)*1.6-0.8); scene.add(n.root); npcs.push(n); if(i%3==0) n.walking=true, n.speed=1; if(i==4) n.gesture='wave'; if(i==5) n.mood='happy'; }
+  cam.position.set(0, 1.8, 5.2); cam.lookAt(0, 0.7, 0);
+} else if (mode === 'npc2') {
+  for (let i=0;i<12;i++){ const n=new JellyNPC(randomLook()); n.root.position.set((i%6)*1.1-2.75,0,Math.floor(i/6)*1.6-0.8); scene.add(n.root); npcs.push(n); }
+  cam.position.set(0, 1.8, 5.2); cam.lookAt(0, 0.7, 0);
+} else {
+  Object.entries(CRITTERS).forEach(([k,c],i)=>{ const m=c.build(); m.root.scale.setScalar(c.scale*1.5); m.root.position.set((i%6)*0.7-1.75,0,Math.floor(i/6)*0.8-0.8); scene.add(m.root); crit.push(m); });
+  cam.position.set(0, 1.6, 2.9); cam.lookAt(0, 0.1, -0.1);
+}
+let t=0;
+function frame(){ t+=1/60; for(const n of npcs) n.update(1/60); crit.forEach(c=>animateCritter(c,t,1/60,1)); r.render(scene,cam); }
+for(let i=0;i<40;i++) frame();
+window.__done = true;
+</script></body></html>

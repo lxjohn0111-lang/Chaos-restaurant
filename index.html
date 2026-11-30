@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>Chaos Cooking Simulator</title>
+  <meta name="description" content="A first-person restaurant survival game where something weird ALWAYS happens. Cook, serve, survive the chaos." />
+  <!-- CrazyGames HTML5 SDK v3 -->
+  <script src="https://sdk.crazygames.com/crazygames-sdk-v3.js"></script>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #1b1410; }
+    #loading { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px;
+      background: radial-gradient(circle at 50% 40%, #ff8a4c 0%, #e2452f 45%, #7a1d17 100%); transition: opacity .6s; font-family: 'Arial Black', Arial, sans-serif; }
+    #loading.done { opacity: 0; pointer-events: none; }
+    #loading .logo { color: #fff6e5; font-size: min(11vw, 92px); line-height: .9; text-align: center; letter-spacing: 2px; text-shadow: 0 6px 0 #2b1d16, 0 10px 30px rgba(0,0,0,.4); transform: rotate(-3deg); }
+    #loading .logo span { display: block; font-size: .38em; color: #ffc93c; letter-spacing: 6px; }
+    #loading .burger { font-size: 64px; animation: bob 1s ease-in-out infinite; filter: drop-shadow(0 6px 0 rgba(0,0,0,.25)); }
+    #loading .lb { width: min(70vw, 420px); height: 22px; border-radius: 12px; background: #2b1d16; border: 3px solid #2b1d16; box-shadow: 0 6px 0 rgba(0,0,0,.3); overflow: hidden; }
+    #loading .lb-fill { height: 100%; width: 0; background: repeating-linear-gradient(45deg, #ffc93c 0 14px, #ffb000 14px 28px); border-radius: 9px; transition: width .3s; }
+    #loading .lt { color: #fff6e5; font-family: Arial, sans-serif; font-weight: bold; font-size: 15px; opacity: .9; }
+    @keyframes bob { 50% { transform: translateY(-10px) rotate(6deg); } }
+  </style>
+</head>
+<body>
+  <div id="loading">
+    <div class="burger">🍔</div>
+    <div class="logo">CHAOS<span>COOKING SIMULATOR</span></div>
+    <div class="lb"><div class="lb-fill"></div></div>
+    <div class="lt">Loading...</div>
+  </div>
+  <div id="game"></div>
+  <div id="ui"></div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

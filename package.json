@@ -1,0 +1,20 @@
+{
+  "name": "chaos-cooking-simulator",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Chaos Cooking Simulator - a first-person restaurant survival game for CrazyGames",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@fontsource/lilita-one": "5.1.0",
+    "@fontsource/nunito": "5.1.0",
+    "three": "0.170.0"
+  },
+  "devDependencies": {
+    "vite": "5.4.11"
+  }
+}
