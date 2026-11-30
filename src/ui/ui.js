@@ -291,7 +291,7 @@ export const ui = {
   },
   combo(n) {
     const c = this.h.combo;
-    c.innerHTML = `<div class="cb">COMBO <b>x${n}</b>${n >= 5 ? ' 🔥' : ''}${n >= 10 ? '🔥' : ''}</div><div class="cm2">tips +${Math.min(n, 12) * 10}%</div>`;
+    c.innerHTML = `<div class="cb">COMBO <b>x${n}</b>${n >= 5 ? ' 🔥' : ''}${n >= 10 ? '🔥' : ''}</div><div class="cm2">tips +${Math.min(n, 10) * 8}%</div>`;
     c.classList.remove('show'); void c.offsetWidth; c.classList.add('show');
     clearTimeout(this._cbT); this._cbT = setTimeout(() => c.classList.remove('show'), 2600);
   },

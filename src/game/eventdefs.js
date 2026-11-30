@@ -260,10 +260,11 @@ export const EVENT_DEFS = [
     onUpdate: (c, dt) => { if (Math.random() < dt * 0.15) G.audio.play('ghost', { pos: c.pos }); }
   }, { objective: '👻 Serve the ghost an EMPTY plate', rarity: 'uncommon', minDay: 2, success: 'The ghost is at peace. With your food.' }),
   visitorEv('inspector', 'Health Inspector', '📋', 'Keep the place CLEAN while they inspect. No fires, messes, critters or floor food!', {
-    look: 'inspector', npcName: 'Inspector Grimsby', noTable: true, speed: 0.9,
+    look: 'inspector', npcName: 'Inspector Grimsby', noTable: true, speed: 1.5, spawnPos: V(0, 0, 8.8),
     onSpawn: (c) => {
       c.state = 'inspect';
-      c.path = [V(-1.2, 0, 8.5), V(0, 0, 8.4), V(0, 0, 6.2), V(0, 0, 2.5), V(-6.2, 0, 2.5), V(-6.2, 0, -0.6), V(-6.2, 0, -3.0), V(-4, 0, -5.4), V(0, 0, -5.4), V(4, 0, -5.4), V(4.2, 0, -3.0), V(0.0, 0, -3.0)];
+      G.world.doorSwing();
+      c.path = [V(0, 0, 6.2), V(0, 0, 2.5), V(-6.2, 0, 0.3), V(-6.2, 0, -3.0), V(-2, 0, -5.4), V(2, 0, -5.4), V(4.2, 0, -3.0), V(0.0, 0, -3.0)];
       c.onArrive = () => { c.inspectDone = true; };
       c.say('Health inspection. Act natural.', 'neutral', 3);
       G.audio.music.setStyle('tense');

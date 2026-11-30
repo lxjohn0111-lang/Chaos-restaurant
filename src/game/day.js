@@ -118,7 +118,7 @@ export const day = {
       if (this.closingT > 40) for (const c of active) { if (c.state === 'wantOrder' || c.state === 'waitFood') { G.ui.removeTicket(c); c.say('Oh, you\'re closing? Bye!', 'neutral'); c.startLeave(false); } }
       if (!G.customers.all.length || (this.closingT > 48)) this.endDay();
     }
-    G.world.openSign.material.color.setRGB(this.phase === 'closing' ? 0.3 : 2.2, this.phase === 'closing' ? 0.3 : 2.2, this.phase === 'closing' ? 0.3 : 2.2);
+    G.world.openSign.material.color.setScalar(this.phase === 'closing' ? 0.3 : 5);
   },
 
   hours() { return 9 + Math.min(1, this.clock) * 12; },
@@ -148,8 +148,8 @@ export const day = {
     const great = avgQ >= 0.85 && patience > 0.3;
     if (great) this.combo++; else this.combo = 0;
     G.prog.setMax('maxCombo', this.combo);
-    const comboMul = 1 + Math.min(this.combo, 12) * 0.1;
-    let tipRate = (0.05 + 0.4 * clamp(patience)) * (avgQ >= 0.95 ? 1.3 : 1) * (extras ? 0.75 : 1) * (burnt && !G.mods.burntPreferred ? 0.4 : 1);
+    const comboMul = 1 + Math.min(this.combo, 10) * 0.08;
+    let tipRate = (0.05 + 0.3 * clamp(patience)) * (avgQ >= 0.95 ? 1.2 : 1) * (extras ? 0.75 : 1) * (burnt && !G.mods.burntPreferred ? 0.4 : 1);
     const pay = base * payMul * G.mods.payMul;
     const tip = Math.max(0, base * tipRate * comboMul * G.mods.tipMul * tipMul * this.tipMul());
     const total = Math.round((pay + tip) * 100) / 100;

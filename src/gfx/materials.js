@@ -35,7 +35,7 @@ export function mat(color, o = {}) {
 // Commonly used
 export const M = {};
 export function initMaterials() {
-  M.steel = new THREE.MeshStandardMaterial({ color: '#c8ccd2', metalness: 0.85, roughness: 0.32, map: brushedMetal('#c9ccd1') });
+  M.steel = new THREE.MeshStandardMaterial({ color: '#c8ccd2', metalness: 0.8, roughness: 0.42, map: brushedMetal('#c9ccd1') });
   M.steelDark = new THREE.MeshStandardMaterial({ color: '#7a7f86', metalness: 0.8, roughness: 0.4, map: brushedMetal('#9a9ea4') });
   M.chrome = mat('#e8ecf0', { metal: 1, rough: 0.12 });
   M.blackMetal = mat('#2a2b2e', { metal: 0.6, rough: 0.45 });

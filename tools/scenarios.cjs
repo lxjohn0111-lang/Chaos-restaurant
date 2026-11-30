@@ -192,3 +192,70 @@ module.exports.perf = async (page, shot, ev) => {
   console.log('reset', t3, await frameTime());
   console.log('programs', await ev(() => __G.renderer.info.programs.length));
 };
+module.exports.deep = async (page, shot, ev) => {
+  await ev(() => { __G.tutorial.finish(true); });
+  await page.waitForTimeout(1500);
+  await ev(() => document.querySelector('#c-done') && document.querySelector('#c-done').click());
+  await page.waitForTimeout(1500);
+  await ev(() => { __G.day.phase = 'open'; __G.events.schedT = 9999; });
+  const ids = ['inspector', 'critic', 'dine_dash', 'karen', 'rival_chef', 'cursed_burger', 'bowling', 'money_rain', 'bubble_party', 'gnome_invasion', 'haunting', 'trenchcoat', 'time_traveler', 'clown_car', 'tourist_bus', 'espresso_singularity', 'soda_geyser', 'pipe_burst', 'smoke_alarm', 'sentient_fridge', 'moon_visit', 'time_loop', 'parade', 'flash_mob', 'helpful_stranger', 'sneeze', 'mystery_box', 'lucky_penny', 'haunted_register', 'wizard', 'celebrity', 'influencer', 'crab_rave', 'duck_parade', 'frog_rain', 'goat', 'pocket_dragon', 'hair_fire', 'dragon_burp', 'banana_peels', 'earthquake', 'indoor_rain'];
+  for (const id of ids) {
+    const r = await ev((id) => {
+      const errs0 = window.__errs.length;
+      __G.customers.clearAll(); __G.hazards.clearAll(); __G.events.reset();
+      if (__G.state !== 'playing') { __G.ui.closeScreen(); __G.setState('playing'); }
+      __G.day.phase = 'open'; __G.day.clock = 0.3; __G.day.length = 1e9; __G.day.run.rep = 60; __G.events.schedT = 1e9;
+      for (let i = 0; i < 4; i++) { const c = __G.customers.spawn({ instantSeat: true }); if (c && i < 3) c.takeOrder(); }
+      for (const c of __G.customers.all) c.patMul = 0.01;
+      const e = __G.events.trigger(id);
+      if (!e) return id + ': NO EVENT';
+      let t = 0; const res = [];
+      // auto-resolve helpers: extinguish fires, clean messes, catch critters, fix machines, answer phone
+      while (t < 60 && !e.ended) {
+        __G.simStep(20, 0.05); t += 1;
+        if (t === 25) { __G.hazards.fires.forEach((f) => (f.I = -1)); __G.hazards.messes.forEach((m) => m.clean()); __G.hazards.critters.forEach((c) => c.catch()); __G.stations.list.forEach((s) => { if (s.broken) { s.broken.hits = 99; s.fixHit && s.broken.onFix && s.broken.onFix(); } }); if (__G.events.phoneRinging) __G.events.answerPhone(); if (__G.ui.dialogOpts) __G.ui.pickDialog(0); }
+      }
+      const errs = window.__errs.slice(errs0).filter((x) => !x.includes('Failed to load'));
+      return `${id}: ended=${e.ended} t=${t}s customers=${__G.customers.all.length} fires=${__G.hazards.fires.length} ents=${__G.hazards.entities.length}${errs.length ? ' ERR: ' + errs.join(' | ').slice(0, 400) : ''}`;
+    }, id);
+    console.log(r);
+  }
+  // full-day simulation with an instant-serve bot
+  const day = await ev(() => {
+    const errs0 = window.__errs.length;
+    __G.customers.clearAll(); __G.hazards.clearAll(); __G.events.reset();
+    __G.ui.closeScreen(); __G.setState('playing'); __G.day.run.rep = 60; __G.day.run.cash = 50;
+    __G.day.startDay({ skipIntro: true }); __G.events.schedT = 5;
+    let t = 0, served = 0;
+    while (__G.state === 'playing' && t < 400) {
+      __G.simStep(20, 0.05); t++;
+      for (const c of __G.customers.all) {
+        if (c.state === 'wantOrder' && Math.random() < 0.3) c.takeOrder();
+        if (c.state === 'waitFood' && Math.random() < 0.15) { c.order.forEach((o) => { o.done = true; o.quality = 1; }); c.startEating(); served++; }
+      }
+      __G.hazards.fires.forEach((f) => { if (Math.random() < 0.1) f.I = -1; });
+      __G.hazards.messes.forEach((m) => { if (Math.random() < 0.05) m.clean(); });
+      __G.hazards.critters.forEach((c) => { if (Math.random() < 0.05) c.catch(); });
+      __G.stations.list.forEach((s) => { if (s.broken && Math.random() < 0.1 && !s.broken.dialog) { s.broken.hits = s.broken.need; s.broken.onFix && s.broken.onFix(); s.broken = null; } });
+      if (__G.events.phoneRinging && Math.random() < 0.2) __G.events.answerPhone();
+      if (__G.ui.dialogOpts && Math.random() < 0.3) __G.ui.pickDialog(0);
+    }
+    const errs = window.__errs.slice(errs0).filter((x) => !x.includes('Failed to load'));
+    return `DAY SIM: t=${t}s state=${__G.state} served=${served} cash=${__G.day.run.cash.toFixed(0)} rep=${__G.day.run.rep.toFixed(0)} events=${__G.day.today.events} summary=${JSON.stringify(__G.day.lastSummary && { served: __G.day.lastSummary.served, angry: __G.day.lastSummary.angry, rev: Math.round(__G.day.lastSummary.revenue), tips: Math.round(__G.day.lastSummary.tips) })}${errs.length ? ' ERR: ' + errs.join(' | ').slice(0, 600) : ''}`;
+  });
+  console.log(day);
+  await shot('deep_end');
+};
+module.exports.hq = async (page, shot, ev) => {
+  await page.waitForTimeout(4000);
+  await ev(() => { __G.day.phase = 'open'; __G.events.schedT = 9999; for (let i = 0; i < 5; i++) { const c = __G.customers.spawn({ instantSeat: true }); if (c && i < 3) c.takeOrder(); } __G.player.pos.set(1.0, 0, -0.6); __G.player.yaw = Math.PI - 0.25; __G.player.pitch = -0.1; __G.world.setTimeOfDay(0.55); });
+  await ev(() => __G.simStep(60, 0.05));
+  await page.waitForTimeout(3000);
+  await shot('hq_dining');
+  await ev(() => { __G.player.pos.set(-3.5, 0, -3.3); __G.player.yaw = 0.35; __G.player.pitch = -0.32; const it = __G.items.spawn('patty'); __G.stations.grill.put(it, __G.stations.grill.slots[4]); it.cookB = 0.9; const it2 = __G.items.spawn('bacon'); __G.stations.grill.put(it2, __G.stations.grill.slots[3]); it2.cook = 0.7; __G.simStep(40, 0.05); });
+  await page.waitForTimeout(3000);
+  await shot('hq_grill');
+  await ev(() => { __G.events.trigger('grill_fire'); __G.simStep(40, 0.05); });
+  await page.waitForTimeout(2500);
+  await shot('hq_fire');
+};

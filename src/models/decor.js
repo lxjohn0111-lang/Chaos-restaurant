@@ -105,7 +105,7 @@ export function jukebox() {
 export function neonSignMesh(text, color, w = 3.2, h = 0.8) {
   const tex = new THREE.CanvasTexture(TX.neonTextCanvas(text, color));
   tex.colorSpace = THREE.SRGBColorSpace;
-  const m = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false, color: new THREE.Color(2.2, 2.2, 2.2) });
+  const m = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false, color: new THREE.Color(5, 5, 5) });
   const plane = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m);
   plane.userData.setText = (t, c) => { tex.image = TX.neonTextCanvas(t, c); tex.needsUpdate = true; };
   return plane;

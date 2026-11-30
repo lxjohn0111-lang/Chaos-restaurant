@@ -82,7 +82,7 @@ export class Post {
     this.composer.addPass(this.renderPass);
     this.bloom = null;
     if (quality !== 'low') {
-      this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.45, 0.5, 0.86);
+      this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.6, 0.42, 1.6);
       this.composer.addPass(this.bloom);
     }
     this.composer.addPass(new OutputPass());

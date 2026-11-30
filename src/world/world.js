@@ -132,12 +132,12 @@ export class World {
     const S = this.staticRoot, R = ROOM;
     // ---------- floors ----------
     const ft = TX.floorTextures(profile.floor);
-    this.mats.floor = new THREE.MeshStandardMaterial({ map: ft.map, normalMap: ft.normalMap, roughnessMap: ft.roughnessMap, roughness: 0.55, metalness: 0.0, envMapIntensity: 0.6 });
+    this.mats.floor = new THREE.MeshStandardMaterial({ map: ft.map, normalMap: ft.normalMap, roughnessMap: ft.roughnessMap, roughness: 0.85, metalness: 0.0, envMapIntensity: 0.6 });
     for (const t of [ft.map, ft.normalMap, ft.roughnessMap]) t.repeat.set(18 / 2.4, (R.maxZ - KITCHEN_Z) / 2.4);
     const dfloor = mesh(new THREE.PlaneGeometry(18, R.maxZ - KITCHEN_Z), this.mats.floor, 0, 0, (R.maxZ + KITCHEN_Z) / 2, { rx: -Math.PI / 2, cast: false });
     dfloor.userData.noBake = true; this.root.add(dfloor); this.dfloor = dfloor;
     const kt = TX.floorTextures('quarry');
-    const kfm = new THREE.MeshStandardMaterial({ map: kt.map, normalMap: kt.normalMap, roughnessMap: kt.roughnessMap, roughness: 0.6, envMapIntensity: 0.5 });
+    const kfm = new THREE.MeshStandardMaterial({ map: kt.map, normalMap: kt.normalMap, roughnessMap: kt.roughnessMap, roughness: 0.9, envMapIntensity: 0.5 });
     for (const t of [kt.map, kt.normalMap, kt.roughnessMap]) t.repeat.set(18 / 1.6, (KITCHEN_Z - R.minZ) / 1.6);
     mesh(new THREE.PlaneGeometry(18, KITCHEN_Z - R.minZ), kfm, 0, 0, (KITCHEN_Z + R.minZ) / 2, { rx: -Math.PI / 2, cast: false, parent: S });
     // ceiling
@@ -438,7 +438,7 @@ export class World {
 
   buildLights() {
     const sc = this.scene;
-    this.hemi = new THREE.HemisphereLight('#fff1dc', '#6a5040', 0.55);
+    this.hemi = new THREE.HemisphereLight('#fff1dc', '#6a5040', 0.5);
     sc.add(this.hemi);
     // sunlight through the windows (no shadows; the overhead key light handles those)
     this.sun = new THREE.DirectionalLight('#fff0d0', 1.6);
@@ -552,7 +552,7 @@ export class World {
     U.top.value.set(a[1]).lerp(new THREE.Color(b[1]), k);
     U.bottom.value.set(a[2]).lerp(new THREE.Color(b[2]), k);
     this.sun.color.set(a[3]).lerp(new THREE.Color(b[3]), k);
-    this.sun.intensity = lerp(a[4], b[4], k) * (G.mods ? G.mods.lights * 0.5 + 0.5 : 1);
+    this.sun.intensity = lerp(a[4], b[4], k) * 0.6 * (G.mods ? G.mods.lights * 0.5 + 0.5 : 1);
     const ang = lerp(-0.9, 0.9, t);
     this.sun.position.set(Math.sin(ang) * 14, lerp(9, 4, Math.abs(t - 0.45) * 1.6), 18);
     U.sunDir.value.copy(this.sun.position).normalize();
@@ -560,8 +560,8 @@ export class World {
     U.night.value = night;
     for (const m of this.buildingLit) m.emissiveIntensity = night * 1.2;
     for (const l of this.streetLamps) { const bm = l.userData.bulb.material; bm.emissiveIntensity = night * 4; }
-    this.hemi.intensity = 0.45 + (1 - night) * 0.2;
-    if (this.key) this.key.intensity = 1.25 * (G.mods ? G.mods.lights : 1);
+    this.hemi.intensity = (0.38 + (1 - night) * 0.14) * (G.mods ? 0.4 + 0.6 * G.mods.lights : 1);
+    if (this.key) this.key.intensity = 1.1 * (G.mods ? G.mods.lights : 1);
   }
 
   update(dt, t) {

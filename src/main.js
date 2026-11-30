@@ -82,7 +82,7 @@ async function boot() {
   G.camera = camera;
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environmentIntensity = 0.55;
+  scene.environmentIntensity = 0.45;
 
   ui.showLoading(0.1, 'Sharpening the knives...');
   await nextFrame();
@@ -239,6 +239,32 @@ const ambient = {
   }
 };
 
+// ---------- simulation step (also used by automated tests via G.simStep) ----------
+function simUpdate(dt) {
+  const sdt = dt * G.mods.timeScale;
+  G.gameTime += sdt;
+  updateTimers(sdt);
+  G.player.update(dt);
+  G.player.updateInteract(dt);
+  G.stations.update(sdt);
+  G.items.update(sdt);
+  G.customers.update(sdt);
+  G.hazards.update(sdt);
+  events.update(sdt);
+  day.update(sdt);
+  tutorial.update(dt);
+}
+G.simStep = (n = 1, dt = 0.05) => {
+  for (let i = 0; i < n; i++) {
+    G.time += dt;
+    updateTweens(dt);
+    if (G.state === 'playing') simUpdate(dt);
+    G.world.update(dt, G.time);
+    G.fx.update(dt);
+    ui.update(dt);
+  }
+};
+
 // ---------- main loop ----------
 let last = 0, frameAcc = 0, frames = 0, qualityChecked = false, slowT = 0, fpsAcc = 0, fpsN = 0;
 const tmpV = new THREE.Vector3();
@@ -253,18 +279,7 @@ function loop(now) {
   const W = G.world;
 
   if (G.state === 'playing') {
-    const sdt = dt * G.mods.timeScale;
-    G.gameTime += sdt;
-    updateTimers(sdt);
-    G.player.update(dt);
-    G.player.updateInteract(dt);
-    G.stations.update(sdt);
-    G.items.update(sdt);
-    G.customers.update(sdt);
-    G.hazards.update(sdt);
-    events.update(sdt);
-    day.update(sdt);
-    tutorial.update(dt);
+    simUpdate(dt);
     // auto quality downgrade
     if (save.data.settings.quality === 'auto' && !qualityChecked) {
       frameAcc += dt; frames++;
@@ -295,7 +310,7 @@ function loop(now) {
   fl.intensity = M.flashlight && G.state === 'playing' ? 30 : 0;
   if (fl.intensity) { fl.position.copy(G.camera.position); fl.target.position.copy(tmpV.set(0, 0, -5).applyQuaternion(G.camera.quaternion).add(G.camera.position)); }
   W.pedestrianLights && 0;
-  G.scene.environmentIntensity = 0.55 * (0.3 + 0.7 * M.lights);
+  G.scene.environmentIntensity = 0.45 * (0.3 + 0.7 * M.lights);
   // eye glow during blackouts
   // (shared eye material lives in npc module; cheap global toggle via emissive)
   if (G.eyeMat === undefined) { G.scene.traverse((o) => { if (!G.eyeMat && o.material && o.material.color && o.material.emissive && o.material.clearcoat === 1 && o.material.emissiveIntensity === 0.05) G.eyeMat = o.material; }); G.eyeMat = G.eyeMat || null; }

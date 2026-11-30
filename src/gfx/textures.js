@@ -187,8 +187,8 @@ export function floorTextures(style) {
     speckle(ctx, S, S, 500, ['#000', '#5a4a3a'], 0.5, 2, rnd, 0.15);
     // roughness map: grout rougher, random worn shiny patches
     const rc = makeCanvas(256, 256), rx = rc.getContext('2d');
-    rx.fillStyle = '#6a6a6a'; rx.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 60; i++) { const x = rnd() * 256, y = rnd() * 256, r = 10 + rnd() * 50; const g = rx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, `rgba(${rnd() > 0.5 ? '30,30,30' : '200,200,200'},0.35)`); g.addColorStop(1, 'rgba(0,0,0,0)'); rx.fillStyle = g; rx.fillRect(x - r, y - r, r * 2, r * 2); }
+    rx.fillStyle = '#b8b8b8'; rx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 60; i++) { const x = rnd() * 256, y = rnd() * 256, r = 10 + rnd() * 50; const g = rx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, `rgba(${rnd() > 0.5 ? '120,120,120' : '230,230,230'},0.35)`); g.addColorStop(1, 'rgba(0,0,0,0)'); rx.fillStyle = g; rx.fillRect(x - r, y - r, r * 2, r * 2); }
     const map = toTex(c);
     const normalMap = toTex(heightToNormal(hc, 3), { srgb: false });
     const roughnessMap = toTex(rc, { srgb: false });

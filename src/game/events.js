@@ -65,7 +65,7 @@ export const events = {
       this.schedT -= dt;
       if (this.schedT <= 0) {
         const d = G.day.day;
-        const base = Math.max(9, 22 - d * 1.2);
+        const base = Math.max(9, 28 - d * 2);
         this.schedT = rand(base * 0.7, base * 1.25);
         const def = this.pickDef();
         if (def) this.trigger(def);

@@ -8,6 +8,7 @@ const out = process.argv[2], scen = process.argv[3] || 'intro';
   page.on('console', m => { const t = m.text(); if ((m.type() === 'error' || m.type() === 'warning') && !t.includes('GPU stall') && !t.includes('GL Driver')) errs.push(m.type() + ': ' + t); });
   page.on('pageerror', e => { const m = 'PAGEERROR: ' + e.message + '\n' + (e.stack||'').split('\n').slice(0,6).join('\n'); errs.push(m); console.log(m); });
   page.on('console', m => { if (m.type() === 'error') console.log('CONSOLE ERROR:', m.text()); });
+  if (process.env.SEED) await page.addInitScript((seed) => { try { localStorage.setItem('chaosCookingSim_save_v1', seed); } catch (e) {} }, process.env.SEED);
   await page.addInitScript(() => { window.__errs = []; window.addEventListener('error', (e) => window.__errs.push(e.message)); const oe = console.error; console.error = (...a) => { window.__errs.push(a.map(String).join(' ').slice(0, 200)); oe.apply(console, a); }; });
   await page.goto((process.env.URL || 'http://localhost:5173/') + '?' + Date.now());
   const t0 = Date.now();
@@ -19,11 +20,11 @@ const out = process.argv[2], scen = process.argv[3] || 'intro';
   }
   console.log('load time', ((Date.now() - t0) / 1000).toFixed(1) + 's');
   await page.waitForTimeout(1500);
-  const shot = async (n) => { await page.screenshot({ path: `${out}/${n}.png` }); };
+  const shot = async (n) => { await page.screenshot({ path: `${out}/${n}.png`, timeout: 180000 }); };
   const ev = (fn, arg) => page.evaluate(fn, arg);
   await shot('01_intro');
   if (scen !== 'intro') {
-    await page.mouse.click(640, 400);
+    await page.mouse.click(Math.round((+(process.env.VW || 1280)) / 2), Math.round((+(process.env.VH || 720)) * 0.55));
     await page.waitForTimeout(2500);
     await shot('02_start');
     const scenarios = require('./scenarios.cjs');

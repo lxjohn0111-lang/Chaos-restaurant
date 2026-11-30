@@ -45,7 +45,7 @@ export function defaultMods() {
     music: null,           // override music style
     camShake: 0,
     grade: {
-      saturation: 1, contrast: 1, brightness: 0, bw: 0, hue: 0, pixelate: 0, chroma: 0.0015,
+      saturation: 1.06, contrast: 1.05, brightness: 0, bw: 0, hue: 0, pixelate: 0, chroma: 0.0015,
       posterize: 0, fisheye: 0, mirror: 0, blur: 0, halftone: 0, vignette: 0.32, grain: 0.035,
       tint: [1, 1, 1]
     },
