@@ -2,11 +2,12 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#e2452f" />
   <title>Chaos Cooking Simulator</title>
   <meta name="description" content="A first-person restaurant survival game where something weird ALWAYS happens. Cook, serve, survive the chaos." />
-  <!-- CrazyGames HTML5 SDK v3 -->
-  <script src="https://sdk.crazygames.com/crazygames-sdk-v3.js"></script>
   <style>
     html, body { margin: 0; height: 100%; overflow: hidden; background: #1b1410; }
     #loading { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px;
@@ -28,6 +29,8 @@
     <div class="lb"><div class="lb-fill"></div></div>
     <div class="lt">Loading...</div>
   </div>
+  <!-- CrazyGames HTML5 SDK v3 (after the loading screen markup so that paints instantly; still runs before the game module) -->
+  <script src="https://sdk.crazygames.com/crazygames-sdk-v3.js"></script>
   <div id="game"></div>
   <div id="ui"></div>
   <script type="module" src="/src/main.js"></script>

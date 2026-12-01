@@ -5,8 +5,25 @@ window.__T = {
   st() { const P = __G.player; return { step: __G.tutorial.step, held: P.held ? P.held.type + (P.held.fill ? ':' + P.held.fill.toFixed(2) : '') : null, hover: P.hover ? (P.hover.prompt.text || '').replace(/<[^>]+>/g, '') : null, state: __G.state }; },
   pos(fn) { const v = fn(); return [v.x, v.y, v.z]; }
 };`;
-async function click(page) { await page.mouse.down(); await page.waitForTimeout(120); await page.mouse.up(); await page.waitForTimeout(500); }
-async function at(page, ev, gx, gz, tx, ty, tz) { await ev(([a, b, c, d, e]) => { __T.go(a, b); __T.aim(c, d, e); }, [gx, gz, tx, ty, tz]); await page.waitForTimeout(700); }
+const MOBILE = !!process.env.MOBILE;
+async function click(page) {
+  if (MOBILE) { const v = page.viewportSize(); await page.touchscreen.tap(Math.round(v.width / 2), Math.round(v.height / 2)); await page.waitForTimeout(500); return; }
+  await page.mouse.down(); await frames(page, 1); await page.mouse.up(); await frames(page, 2); await page.waitForTimeout(200);
+}
+// long hold: mouse button on desktop, long-press on the screen centre on touch
+async function hold(page, ms) {
+  if (MOBILE) {
+    const v = page.viewportSize(); const cdp = await page.context().newCDPSession(page);
+    const pt = [{ x: Math.round(v.width / 2), y: Math.round(v.height / 2), id: 7 }];
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pt });
+    await page.waitForTimeout(ms);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await page.waitForTimeout(400); return;
+  }
+  await page.mouse.down(); await page.waitForTimeout(ms); await page.mouse.up(); await page.waitForTimeout(400);
+}
+const frames = (page, n = 2) => page.evaluate((k) => new Promise((r) => { const f = () => (--k <= 0 ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); }), n);
+async function at(page, ev, gx, gz, tx, ty, tz) { await ev(([a, b, c, d, e]) => { __T.go(a, b); __T.aim(c, d, e); }, [gx, gz, tx, ty, tz]); await page.waitForTimeout(300); await frames(page, 2); }
 module.exports = {
   helpersSrc: null,
   tutorial: async (page, shot, ev) => {
@@ -61,7 +78,7 @@ module.exports = {
     await at(page, ev, cup[0], -5.4, cup[0], cup[1], cup[2]); await click(page); await log('got cup');
     const noz = await ev(() => __T.pos(() => __G.stations.soda.hbs[0].position));
     await at(page, ev, noz[0], -5.4, noz[0], noz[1] - 0.1, noz[2]); await click(page); await log('cup placed');
-    await page.mouse.down(); await page.waitForTimeout(6000); await page.mouse.up(); await page.waitForTimeout(400);
+    await hold(page, 6000);
     await log('poured'); await shot('07_pour');
     await ev(() => { const n = __G.stations.soda.noz[0]; if (n.cup) { n.cup.fill = 0.9; } });
     await click(page); await log('took cola');
@@ -86,29 +103,28 @@ module.exports.helpersSrc = helpers;
 module.exports.tutorial2 = async (page, shot, ev) => {
   await module.exports.tutorial(page, shot, ev);
   const log = async (tag) => console.log(tag, JSON.stringify(await ev(() => ({ ...__T.st(), kevin: __G.tutorial.kevin && __G.tutorial.kevin.state, brenda: __G.tutorial.brenda && __G.tutorial.brenda.state }))));
-  async function click() { await page.mouse.down(); await page.waitForTimeout(120); await page.mouse.up(); await page.waitForTimeout(500); }
-  async function at(gx, gz, tx, ty, tz) { await ev(([a, b, c, d, e]) => { __T.go(a, b); __T.aim(c, d, e); }, [gx, gz, tx, ty, tz]); await page.waitForTimeout(700); }
+  async function at(gx, gz, tx, ty, tz) { await ev(([a, b, c, d, e]) => { __T.go(a, b); __T.aim(c, d, e); }, [gx, gz, tx, ty, tz]); await page.waitForTimeout(300); await frames(page, 2); }
   const waitStep = async (n, max = 60000) => { const t0 = Date.now(); while (Date.now() - t0 < max) { const st = await ev(() => __G.tutorial.step); if (st >= n || !(await ev(() => __G.tutorial.active))) return; await page.waitForTimeout(500); } console.log('waitStep timeout', n); };
   await waitStep(15); await log('after kevin');
   // Brenda at table 2 (2.8, 1.62)
-  await at(2.8, 0.1, 2.8, 1.2, 1.62); await click(); await log('brenda order');
+  await at(2.8, 0.1, 2.8, 1.2, 1.62); await click(page); await log('brenda order');
   const egg = await ev(() => __T.pos(() => __G.stations.list.find(s => s.kind === 'egg').hbs[0].position));
-  await at(egg[0], -5.4, egg[0], egg[1], egg[2]); await click(); await log('got egg');
+  await at(egg[0], -5.4, egg[0], egg[1], egg[2]); await click(page); await log('got egg');
   const pan = await ev(() => __T.pos(() => __G.stations.stove.pans[0].pos));
-  await at(pan[0], -5.4, pan[0], pan[1] + 0.03, pan[2]); await click(); await log('cracked');
+  await at(pan[0], -5.4, pan[0], pan[1] + 0.03, pan[2]); await click(page); await log('cracked');
   for (let i = 0; i < 40; i++) { const ok = await ev(() => { const p = __G.stations.stove.pans.find(p => p.item); if (p) { p.item.cook = 1.0; return true; } return false; }); if (ok) break; await page.waitForTimeout(500); }
   await page.waitForTimeout(800); await shot('09_egg');
   const pb = await ev(() => __T.pos(() => __G.stations.list.find(s => s.kind === 'plate').hbs[0].position));
-  await at(pb[0], -3.3, pb[0], pb[1], pb[2]); await click(); await log('plate2');
-  await at(pan[0], -5.4, pan[0], pan[1] + 0.03, pan[2]); await click(); await log('scooped egg');
-  await at(2.8, 0.1, 2.8, 1.2, 1.62); await click(); await log('served brenda');
+  await at(pb[0], -3.3, pb[0], pb[1], pb[2]); await click(page); await log('plate2');
+  await at(pan[0], -5.4, pan[0], pan[1] + 0.03, pan[2]); await click(page); await log('scooped egg');
+  await at(2.8, 0.1, 2.8, 1.2, 1.62); await click(page); await log('served brenda');
   await waitStep(19); await page.waitForTimeout(1000); await log('fire step');
   // fire: grab extinguisher at left wall
   const ext = await ev(() => __T.pos(() => __G.stations.tools.find(t => t.type === 'extinguisher').group.position));
-  await at(ext[0] + 1.0, ext[2], ext[0], ext[1] + 0.2, ext[2]); await click(); await log('got extinguisher');
+  await at(ext[0] + 1.0, ext[2], ext[0], ext[1] + 0.2, ext[2]); await click(page); await log('got extinguisher');
   const fire = await ev(() => { const f = __G.hazards.fires[0]; return f ? f.pos.toArray() : null; });
   console.log('fire at', fire);
-  if (fire) { await at(fire[0] - 1.6, fire[2] + 0.6, fire[0], fire[1], fire[2]); await shot('10_fire'); await page.mouse.down(); await page.waitForTimeout(5000); await shot('11_spray'); await page.mouse.up(); }
+  if (fire) { await at(fire[0] - 1.6, fire[2] + 0.6, fire[0], fire[1], fire[2]); await shot('10_fire'); await hold(page, 5000); await shot('11_spray'); }
   await page.waitForTimeout(1000); await log('fire out?');
   await ev(() => { if (__G.tutorial.active) { __G.tutorial.stepT = 99; } });
   await page.waitForTimeout(3000); await log('t1');
@@ -258,4 +274,97 @@ module.exports.hq = async (page, shot, ev) => {
   await ev(() => { __G.events.trigger('grill_fire'); __G.simStep(40, 0.05); });
   await page.waitForTimeout(2500);
   await shot('hq_fire');
+};
+module.exports.boot = async (page, shot, ev) => {
+  console.log(await ev(() => window.__bootTimes.join('\n')));
+};
+module.exports.programs = async (page, shot, ev) => {
+  await page.waitForTimeout(3000);
+  console.log(await ev(() => {
+    const ps = __G.renderer.info.programs;
+    const rows = ps.map((p) => { const k = p.cacheKey; const parts = k.split(','); return p.name + ' | ' + (k.length > 0 ? k.slice(0, 60).replace(/\n/g, ' ') : ''); });
+    // summarize materials by type and features
+    const mats = new Map();
+    __G.scene.traverse((o) => { const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; for (const m of ms) { const key = [m.type, m.map ? 'map' : '', m.normalMap ? 'nrm' : '', m.roughnessMap ? 'rgh' : '', m.emissiveMap ? 'em' : '', m.alphaMap ? 'alpha' : '', m.vertexColors ? 'vc' : '', m.clearcoat > 0 ? 'cc' : '', m.sheen > 0 ? 'sh' : '', m.iridescence > 0 ? 'ir' : '', m.side === 2 ? 'ds' : '', m.transparent ? 'tr' : '', m.alphaTest ? 'at' : '', m.flatShading ? 'flat' : '', m.onBeforeCompile && m.onBeforeCompile.toString().length > 30 ? 'obc' : ''].filter(Boolean).join('+'); mats.set(key, (mats.get(key) || 0) + 1); } });
+    return 'PROGRAMS ' + ps.length + '\n' + ps.map((p) => p.name).sort().join(', ') + '\n\nMATERIAL VARIANTS ' + mats.size + '\n' + [...mats.entries()].sort((a, b) => b[1] - a[1]).map(([k, v]) => v + '  ' + k).join('\n');
+  }));
+};
+// Mobile: joystick, look-drag, tap-to-use, pause button (run with MOBILE=1)
+module.exports.mobile = async (page, shot, ev) => {
+  const cdp = await page.context().newCDPSession(page);
+  const V = page.viewportSize(); const W = V.width, H = V.height;
+  const JX = Math.round(W * 0.18), JY = Math.round(H * 0.72), LX = Math.round(W * 0.7), LY = Math.round(H * 0.4);
+  const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, i) => ({ x: p[0], y: p[1], id: p[2] ?? i })) });
+  console.log('boot', await ev(() => window.__bootTimes.join(' | ')));
+  console.log('state', await ev(() => ({ touch: __G.input.touch, cls: document.body.className, st: document.body.dataset.state, q: __G.quality, lite: __G.lite, progs: __G.renderer.info.programs.length, pr: __G.renderer.getPixelRatio() })));
+  await shot('03_tutorial');
+  const p0 = await ev(() => __G.player.pos.toArray().map((v) => +v.toFixed(2)));
+  // joystick forward for ~1.2s
+  await touch('touchStart', [[JX, JY, 1]]);
+  for (let i = 0; i < 12; i++) { await touch('touchMove', [[JX, JY - i * 6, 1]]); await page.waitForTimeout(100); }
+  await shot('04_joystick');
+  await touch('touchEnd', []);
+  const p1 = await ev(() => __G.player.pos.toArray().map((v) => +v.toFixed(2)));
+  console.log('joystick moved', p0, '->', p1);
+  // look drag on the right
+  const y0 = await ev(() => __G.player.yaw);
+  await touch('touchStart', [[LX, LY, 2]]);
+  for (let i = 1; i <= 8; i++) { await touch('touchMove', [[LX - i * 15, LY, 2]]); await page.waitForTimeout(30); }
+  await touch('touchEnd', []);
+  console.log('yaw', y0.toFixed(2), '->', (await ev(() => __G.player.yaw)).toFixed(2));
+  // simultaneous: joystick + look
+  await touch('touchStart', [[JX, JY, 3], [LX, LY, 4]]);
+  for (let i = 1; i <= 6; i++) { await touch('touchMove', [[JX + i * 8, JY, 3], [LX + i * 10, LY, 4]]); await page.waitForTimeout(50); }
+  await touch('touchEnd', []);
+  console.log('multi ok', await ev(() => [__G.player.pos.toArray().map((v) => +v.toFixed(2)), __G.player.yaw.toFixed(2)]));
+  // tap at the screen centre (use whatever is there)
+  await page.touchscreen.tap(Math.round(W / 2), Math.round(H / 2));
+  await page.waitForTimeout(400);
+  await shot('05_tap');
+  console.log('held', await ev(() => (__G.player.held ? __G.player.held.type : null)), 'prompt', await ev(() => document.getElementById('prompt') && document.getElementById('prompt').innerText));
+  // pause via the button
+  const b = await page.$('#tb-pause'); const bb = await b.boundingBox();
+  await page.touchscreen.tap(bb.x + bb.width / 2, bb.y + bb.height / 2);
+  await page.waitForTimeout(600);
+  console.log('after pause state', await ev(() => __G.state));
+  await shot('06_pause');
+};
+module.exports.tapdbg = async (page, shot, ev) => {
+  await ev(helpers);
+  await ev(() => { __G.player.lookAccum = 2000; });
+  await page.waitForTimeout(1500);
+  await at(page, ev, -2.8, 0.1, -2.8, 1.25, 1.62); await click(page);
+  const plateBin = await ev(() => __T.pos(() => __G.stations.list.find(s => s.kind === 'plate').hbs[0].position));
+  await at(page, ev, plateBin[0], -3.2, plateBin[0], plateBin[1], plateBin[2]); await click(page);
+  console.log(JSON.stringify(await ev(() => __T.st())));
+  await shot('dbg0');
+  await at(page, ev, -1.2, -3.2, -1.25, 0.96, -4.08);
+  console.log(JSON.stringify(await ev(() => __T.st())));
+  await ev(() => { window.__dbgI = []; const P = __G.player; const od = P.doInteract.bind(P); P.doInteract = (h) => { const r = od(h); window.__dbgI.push([h.ia.constructor.name, h.prompt && h.prompt.text, !!P.held]); return r; }; });
+  await click(page);
+  console.log(JSON.stringify(await ev(() => [__T.st(), window.__dbgI, __G.input.taps.length])));
+  console.log(await ev(() => { const e = document.elementFromPoint(422, 195); return e && (e.id || e.className) + ' / ' + (e.parentElement && (e.parentElement.id || e.parentElement.className)); }));
+  await shot('dbg');
+};
+// how many NEW shader programs appear during play (each one = a hitch on mobile)
+module.exports.newprogs = async (page, shot, ev) => {
+  await ev(() => { __G.tutorial.finish(true); });
+  await page.waitForTimeout(2000);
+  await ev(() => document.getElementById('c-done') && document.getElementById('c-done').click());
+  await page.waitForTimeout(2000);
+  const n0 = await ev(() => __G.renderer.info.programs.length);
+  const names = 0;
+  await ev(() => { __G.day.phase = 'open'; __G.events.schedT = 9999; for (let i = 0; i < 6; i++) { const c = __G.customers.spawn({ instantSeat: true }); if (c) c.takeOrder(); } });
+  await page.waitForTimeout(3000);
+  const n1 = await ev(() => __G.renderer.info.programs.length);
+  console.log('programs after load', n0, 'after customers', n1, 'defs', names);
+  const t = await ev(() => { const types = ['patty','bun','cheese','egg','fried_egg','fries','cup','plate','coffee','pancake','sausage','bacon','lettuce','tomato','onion','ham','bread','extinguisher','mop']; const made = []; for (const ty of types) { try { const it = __G.items.spawn(ty); it.group.position.set(0, 1, -3); made.push(it); } catch (e) {} } return types.length; });
+  await page.waitForTimeout(3000);
+  console.log('item types', t, 'programs after all items', await ev(() => __G.renderer.info.programs.length));
+  const evs = await ev(() => { const ids = __G.events.defs ? __G.events.defs.map((d) => d.id) : []; return ids.length; });
+  console.log('events', evs);
+};
+module.exports.fps = async (page, shot, ev) => {
+  await page.waitForTimeout(2000);
+  console.log(await ev(() => new Promise((res) => { let n = 0; const t0 = performance.now(); const f = () => { n++; if (performance.now() - t0 < 4000) requestAnimationFrame(f); else res({ fps: (n / 4).toFixed(1), q: __G.quality, lite: __G.lite, pr: __G.renderer.getPixelRatio(), w: __G.renderer.domElement.width, h: __G.renderer.domElement.height, calls: __G.renderer.info.render.calls, autoQ: __G.autoQuality }); }; requestAnimationFrame(f); })));
 };

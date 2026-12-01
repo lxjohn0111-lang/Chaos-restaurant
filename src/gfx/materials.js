@@ -1,13 +1,29 @@
 // Shared materials + the custom shader-injected ones (cooking meat, jelly NPCs, outlines).
 import * as THREE from 'three';
 import { brushedMetal, meatTex } from './textures.js';
+import { G } from '../core/state.js';
+
+// Physical-material factory. On "lite" (phones / weak GPUs) it hands back a plain
+// MeshStandardMaterial instead: same look minus clearcoat/sheen, a cheaper shader,
+// and it shares compiled programs with the standard materials (= faster loading).
+const PHYS_ONLY = ['clearcoat', 'clearcoatRoughness', 'clearcoatMap', 'clearcoatRoughnessMap', 'clearcoatNormalMap', 'clearcoatNormalScale',
+  'sheen', 'sheenColor', 'sheenRoughness', 'sheenColorMap', 'sheenRoughnessMap', 'ior', 'reflectivity', 'iridescence', 'iridescenceIOR',
+  'iridescenceThicknessRange', 'iridescenceMap', 'iridescenceThicknessMap', 'transmission', 'transmissionMap', 'thickness', 'thicknessMap',
+  'attenuationDistance', 'attenuationColor', 'specularIntensity', 'specularColor', 'specularIntensityMap', 'specularColorMap',
+  'anisotropy', 'anisotropyRotation', 'anisotropyMap', 'dispersion'];
+export function PhysMat(params = {}) {
+  if (!G.lite) return new THREE.MeshPhysicalMaterial(params);
+  const p = { ...params };
+  for (const k of PHYS_ONLY) delete p[k];
+  return new THREE.MeshStandardMaterial(p);
+}
 
 const cache = new Map();
 
 export function mat(color, o = {}) {
   const key = JSON.stringify([color, o]);
   if (cache.has(key)) return cache.get(key);
-  const P = o.physical ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial;
+  const P = o.physical && !G.lite ? THREE.MeshPhysicalMaterial : THREE.MeshStandardMaterial;
   const m = new P({
     color: new THREE.Color(color),
     roughness: o.rough ?? 0.6,
@@ -16,7 +32,7 @@ export function mat(color, o = {}) {
   });
   if (o.emissive) { m.emissive = new THREE.Color(o.emissive); m.emissiveIntensity = o.ei ?? 1; }
   if (o.transparent) { m.transparent = true; m.opacity = o.opacity ?? 0.5; m.depthWrite = o.depthWrite ?? false; }
-  if (o.physical) {
+  if (o.physical && !G.lite) {
     if (o.clearcoat) { m.clearcoat = o.clearcoat; m.clearcoatRoughness = o.ccr ?? 0.1; }
     if (o.sheen) { m.sheen = o.sheen; m.sheenColor = new THREE.Color(o.sheenColor || '#fff'); m.sheenRoughness = o.sheenRough ?? 0.5; }
     if (o.ior) m.ior = o.ior;
@@ -42,8 +58,8 @@ export function initMaterials() {
   M.rubber = mat('#1d1d1f', { rough: 0.9 });
   M.whitePlastic = mat('#f4f2ec', { rough: 0.35 });
   M.ceramic = mat('#fbfaf6', { physical: true, rough: 0.18, clearcoat: 0.8 });
-  M.glass = new THREE.MeshPhysicalMaterial({ color: '#dff3ff', roughness: 0.04, metalness: 0, transparent: true, opacity: 0.18, depthWrite: false, clearcoat: 1, envMapIntensity: 1.5 });
-  M.glassDark = new THREE.MeshPhysicalMaterial({ color: '#9fc6d8', roughness: 0.05, transparent: true, opacity: 0.35, depthWrite: false, envMapIntensity: 1.2 });
+  M.glass = PhysMat({ color: '#dff3ff', roughness: 0.04, metalness: 0, transparent: true, opacity: 0.18, depthWrite: false, clearcoat: 1, envMapIntensity: 1.5 });
+  M.glassDark = PhysMat({ color: '#9fc6d8', roughness: 0.05, transparent: true, opacity: 0.35, depthWrite: false, envMapIntensity: 1.2 });
   M.paperWhite = mat('#fbf8f1', { rough: 0.85 });
   M.invisible = new THREE.MeshBasicMaterial({ visible: false });
   M.shadowBlob = new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.25, depthWrite: false });
@@ -92,7 +108,7 @@ export function makePattyMaterial(u) {
 
 // ---------- Melting cheese (vertex drape) ----------
 export function makeCheeseMaterial(u, map) {
-  const m = new THREE.MeshPhysicalMaterial({ color: '#ffc23a', roughness: 0.35, clearcoat: 0.4, clearcoatRoughness: 0.3, map, side: THREE.DoubleSide });
+  const m = PhysMat({ color: '#ffc23a', roughness: 0.35, clearcoat: 0.4, clearcoatRoughness: 0.3, map, side: THREE.DoubleSide });
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uMelt = u.melt;
     sh.vertexShader = sh.vertexShader
@@ -119,7 +135,7 @@ export function makeJellyMaterial(color, opts = {}) {
     uRimStr: { value: opts.rimStr ?? 0.55 },
     uGlow: { value: opts.glow ?? 0.12 }
   };
-  const m = new THREE.MeshPhysicalMaterial({
+  const m = PhysMat({
     color: new THREE.Color(color),
     roughness: opts.rough ?? 0.28,
     metalness: opts.metal ?? 0,

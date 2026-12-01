@@ -17,7 +17,7 @@ const sdk = {
     const S = this.SDK;
     if (!S) { console.info('[sdk] CrazyGames SDK not present, running standalone'); return; }
     try {
-      await Promise.race([S.init(), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 6000))]);
+      await Promise.race([S.init(), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 4000))]);
       this.ready = true;
       this.env = S.environment || 'local';
       try {

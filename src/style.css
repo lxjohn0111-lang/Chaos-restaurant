@@ -186,11 +186,12 @@ button { font-family: var(--head); cursor: pointer; pointer-events: auto; }
 .rc .ri { font-size: 30px; float: left; margin-right: 8px; } .rc .rn { font-family: var(--head); font-size: 20px; } .rc ol { margin: 4px 0 0 0; padding-left: 20px; font-weight: 800; font-size: 13px; clear: both; } .rc .lock { font-size: 13px; color: var(--red); }
 
 /* ---------- screens ---------- */
-#screen { position: absolute; inset: 0; display: none; pointer-events: auto; z-index: 20; align-items: center; justify-content: center; }
+#screen { position: absolute; inset: 0; display: none; pointer-events: auto; z-index: 20; align-items: center; justify-content: center; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+#screen > * { margin-block: auto; }
 #screen.show { display: flex; }
 #screen.dim { background: rgba(20, 12, 8, 0.6); }
 #screen.side { justify-content: flex-end; }
-.menu { background: var(--paper); border: 4px solid var(--ink); border-radius: 24px; padding: 22px 26px; box-shadow: 0 8px 0 var(--ink), 0 20px 50px rgba(0,0,0,.4); width: min(520px, 92vw); display: flex; flex-direction: column; gap: 10px; animation: menuin .35s cubic-bezier(.3,1.4,.6,1); max-height: 92vh; }
+.menu { background: var(--paper); border: 4px solid var(--ink); border-radius: 24px; padding: 22px 26px; box-shadow: 0 8px 0 var(--ink), 0 20px 50px rgba(0,0,0,.4); width: min(520px, 92vw); display: flex; flex-direction: column; gap: 10px; animation: menuin .35s cubic-bezier(.3,1.4,.6,1); max-height: 92vh; overflow-y: auto; }
 .menu.wide { width: min(1100px, 94vw); }
 .mtitle { font-family: var(--head); font-size: 40px; text-align: center; line-height: 1; color: var(--red); -webkit-text-stroke: 1.5px var(--ink); text-shadow: 0 4px 0 var(--ink); }
 .msub { text-align: center; font-weight: 800; opacity: .75; }
@@ -286,10 +287,83 @@ button:disabled { opacity: .45; cursor: not-allowed; transform: none !important;
 @keyframes dlgin { from { transform: translate(-50%, 60px); opacity: 0; } }
 @keyframes menuin { from { transform: translateY(40px) scale(.92); opacity: 0; } }
 @keyframes slam { 0% { transform: scale(2.4); opacity: 0; } 12% { transform: scale(1); opacity: 1; } 80% { transform: scale(1.04); opacity: 1; } 100% { transform: scale(.9); opacity: 0; } }
-@keyframes lvin { to { transform: translate(-50%, -50%) scale(1); } }
-@keyframes lvout { from { transform: translate(-50%, -50%) scale(1); } to { transform: translate(-50%, -80%) scale(.6); opacity: 0; } }
+@keyframes lvin { to { transform: translate(-50%, -50%) scale(var(--lz, 1)); } }
+@keyframes lvout { from { transform: translate(-50%, -50%) scale(var(--lz, 1)); } to { transform: translate(-50%, -80%) scale(calc(var(--lz, 1) * .6)); opacity: 0; } }
 @keyframes printin { from { transform: translateY(-60px) rotate(-2deg); opacity: 0; } }
 @keyframes lineprint { to { opacity: 1; } }
 @keyframes spinin { from { transform: rotate(-720deg) scale(0); } }
 
 @media (max-width: 1100px) { #hud .hud-right { width: 240px; } #tickets { max-width: calc(100vw - 520px); } .dayend { flex-direction: column; align-items: center; overflow: auto; } .deright { width: 92vw; } }
+
+/* ---------- touch controls ---------- */
+html, body { touch-action: none; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; }
+#touch { position: absolute; inset: 0; z-index: 5; display: none; pointer-events: none; }
+body.touch[data-state="playing"] #touch { display: block; }
+#tzone { position: absolute; inset: 0; pointer-events: auto; touch-action: none; }
+#joy { position: absolute; width: 0; height: 0; pointer-events: none; opacity: 0; transition: opacity .12s; }
+#joy.on { opacity: 1; }
+#joy .jbase { position: absolute; left: -62px; top: -62px; width: 124px; height: 124px; border-radius: 50%; background: rgba(255,255,255,.14); border: 3px solid rgba(255,255,255,.6); box-shadow: 0 0 0 3px rgba(43,29,22,.35); }
+#joy .jknob { position: absolute; left: -30px; top: -30px; width: 60px; height: 60px; border-radius: 50%; background: rgba(255,246,229,.95); border: 3px solid var(--ink); box-shadow: 0 4px 0 rgba(0,0,0,.3); }
+.tbtn { position: absolute; pointer-events: auto; touch-action: none; border-radius: 50%; border: 3px solid var(--ink); background: rgba(255,246,229,.9); box-shadow: 0 5px 0 var(--ink); font-size: 26px; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--ink); padding: 0; user-select: none; -webkit-user-select: none; line-height: 1; }
+.tbtn small { font-family: var(--head); font-size: 11px; margin-top: 2px; }
+.tbtn.pressed { transform: translateY(4px); box-shadow: 0 1px 0 var(--ink); background: var(--mustard); }
+.tbtn.use { width: 96px; height: 96px; right: calc(22px + env(safe-area-inset-right, 0px)); bottom: calc(22px + env(safe-area-inset-bottom, 0px)); background: rgba(255,201,60,.95); font-size: 36px; }
+.tbtn.throw { width: 66px; height: 66px; right: calc(130px + env(safe-area-inset-right, 0px)); bottom: calc(18px + env(safe-area-inset-bottom, 0px)); font-size: 24px; }
+.tbtn.jump { width: 56px; height: 56px; right: calc(42px + env(safe-area-inset-right, 0px)); bottom: calc(132px + env(safe-area-inset-bottom, 0px)); font-size: 24px; }
+.tbtn.run { width: 58px; height: 58px; left: calc(20px + env(safe-area-inset-left, 0px)); bottom: calc(22px + env(safe-area-inset-bottom, 0px)); font-size: 26px; }
+.tbtn.run.active { background: var(--green); }
+.tbtn.small { width: 46px; height: 46px; font-size: 20px; box-shadow: 0 3px 0 var(--ink); }
+/* small buttons sit in a row under the goals panel, clear of the action cluster */
+.tbtn.pause { right: calc(12px + env(safe-area-inset-right, 0px)); top: calc(150px * var(--z, 1) + 8px); }
+.tbtn.book { right: calc(66px + env(safe-area-inset-right, 0px)); top: calc(150px * var(--z, 1) + 8px); }
+body.portrait.touch .tbtn.pause, body.portrait.touch .tbtn.book { top: calc(100px * var(--z, 1) + 8px); }
+#tap-ring { position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; border-radius: 50%; border: 3px solid #fff; opacity: 0; pointer-events: none; box-shadow: 0 0 0 2px rgba(0,0,0,.3); }
+#tap-ring.show { opacity: .9; animation: tapring .25s ease-out; }
+#tap-ring.hold { border-color: var(--mustard); width: 56px; height: 56px; left: -28px; top: -28px; animation: pulse .6s infinite; }
+@keyframes tapring { from { transform-origin: center; scale: .4; } }
+.taphint { position: absolute; z-index: 25; transform: translate(-50%, -140%); background: rgba(43,29,22,.9); color: #fff; font-weight: 800; font-size: 13px; padding: 5px 10px; border-radius: 10px; white-space: nowrap; pointer-events: none; animation: tin .2s; max-width: 70vw; overflow: hidden; text-overflow: ellipsis; }
+.taphint.bad { color: #ffb4a8; }
+.taphint.dot { width: 10px; height: 10px; padding: 0; border-radius: 50%; background: rgba(255,255,255,.7); transform: translate(-50%, -50%); }
+body.touch #held { display: none; }
+body.touch #dialog { pointer-events: none; }
+body.touch #dialog .dopt { pointer-events: auto; }
+body.touch #crosshair .dot { opacity: .75; }
+
+/* ---------- compact layout (phones, small windows) ---------- */
+body.compact #hud .hud-left { left: 8px; top: 6px; transform: scale(var(--z)); transform-origin: top left; }
+body.compact #hud .hud-right { right: 8px; top: 6px; transform: scale(var(--z)); transform-origin: top right; }
+body.compact #tickets { top: 6px; transform: translateX(-50%) scale(var(--z)); transform-origin: top center; max-width: calc((100vw - 520px * var(--z)) / var(--z)); }
+body.compact #objectives { left: 8px; top: calc(160px * var(--z)); transform: scale(var(--z)); transform-origin: top left; }
+body.compact #prompt { transform: translateX(-50%) scale(var(--z)); transform-origin: top center; top: calc(50% + 18px); }
+body.compact #toasts { transform: scale(var(--z)); transform-origin: bottom right; right: 8px; bottom: 8px; }
+body.touch.compact #toasts { bottom: auto; top: calc(150px * var(--z) + 62px); right: calc(112px + env(safe-area-inset-right, 0px)); transform-origin: top right; }
+body.compact .ban { transform: scale(var(--z)); transform-origin: top center; }
+body.compact #banner { top: calc(110px * var(--z)); }
+body.compact #combo { bottom: 40px; transform: translateX(-50%) scale(0); }
+body.compact #combo.show { transform: translateX(-50%) scale(var(--z)); }
+body.compact #dialog { transform: translateX(-50%) scale(var(--z)); transform-origin: bottom center; width: min(760px, calc(92vw / var(--z))); bottom: 10px; }
+body.touch.compact #dialog { width: min(700px, calc((100vw - 300px) / var(--z))); bottom: 6px; }
+body.compact .levelup { --lz: var(--z); }
+body.compact #hint { font-size: 11px; bottom: 6px; white-space: normal; text-align: center; max-width: 70vw; }
+body.touch #hint { bottom: auto; top: calc(150px * var(--z)); }
+body.compact .menu, body.compact .cpanel, body.compact .dayend, body.compact .gameover, body.compact .clickstart, body.compact .rbook { zoom: var(--mz); }
+body.compact .dayend { flex-direction: row; max-height: none; }
+body.compact .menu { max-height: none; }
+body.compact .cpanel { max-height: none; }
+body.compact .custom { height: auto; min-height: 100%; }
+body.compact .shop { max-height: none; }
+body.compact #recipes { overflow-y: auto; }
+body.compact .di-day { font-size: min(14vw, 110px); }
+body.portrait.touch #hud .hud-right .goals { display: none; }
+#rotate-hint { display: none; }
+body.portrait.touch[data-state="playing"] #rotate-hint { display: block; position: absolute; left: 50%; top: calc(100px * var(--z, 1) + 66px); transform: translateX(-50%); background: rgba(43,29,22,.85); color: #fff; font-weight: 800; padding: 6px 12px; border-radius: 12px; font-size: 13px; z-index: 6; pointer-events: none; white-space: nowrap; }
+/* let menus / shops / recipe book scroll with a finger */
+#screen, .menu, .scroll, .shop, .cpanel, .rbook, #recipes { touch-action: pan-y; -webkit-overflow-scrolling: touch; }
+/* the tutorial / event dialog shouldn't sit on top of menus */
+body[data-state="paused"] #dialog, body[data-state="dayEnd"] #dialog, body[data-state="gameOver"] #dialog { display: none; }
+/* portrait phones: full-width dialog above the thumb buttons, bigger title */
+body.portrait.touch.compact #dialog { width: calc(94vw / var(--z)); bottom: 196px; }
+body.portrait.touch #hint { top: calc(100px * var(--z, 1) + 104px); }
+body.portrait.compact .clickstart { zoom: 1; padding: 0 12px; }
+body.portrait .cs-logo { font-size: 20vw; -webkit-text-stroke: 3px var(--ink); }
+body.portrait .cs-btn { font-size: 22px; padding: 10px 18px; }

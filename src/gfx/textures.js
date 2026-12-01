@@ -91,7 +91,7 @@ export const FLOOR_STYLES = {
 
 export function floorTextures(style) {
   return cached('floor_' + style, () => {
-    const S = 1024, rnd = seeded(77);
+    const S = G.lite ? 512 : 1024, rnd = seeded(77);
     const c = makeCanvas(S, S), ctx = c.getContext('2d');
     const hc = makeCanvas(S, S), hx = hc.getContext('2d');
     const st = FLOOR_STYLES[style] || FLOOR_STYLES.checker;
@@ -190,15 +190,15 @@ export function floorTextures(style) {
     rx.fillStyle = '#b8b8b8'; rx.fillRect(0, 0, 256, 256);
     for (let i = 0; i < 60; i++) { const x = rnd() * 256, y = rnd() * 256, r = 10 + rnd() * 50; const g = rx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, `rgba(${rnd() > 0.5 ? '120,120,120' : '230,230,230'},0.35)`); g.addColorStop(1, 'rgba(0,0,0,0)'); rx.fillStyle = g; rx.fillRect(x - r, y - r, r * 2, r * 2); }
     const map = toTex(c);
-    const normalMap = toTex(heightToNormal(hc, 3), { srgb: false });
-    const roughnessMap = toTex(rc, { srgb: false });
+    const normalMap = G.lite ? null : toTex(heightToNormal(hc, 3), { srgb: false });
+    const roughnessMap = G.lite ? null : toTex(rc, { srgb: false });
     return { map, normalMap, roughnessMap };
   });
 }
 
 export function subwayTile(color = '#f3f1ea', key = 'w') {
   return cached('subway_' + color + key, () => {
-    const S = 512, rnd = seeded(12);
+    const S = G.lite ? 256 : 512, rnd = seeded(12);
     const c = makeCanvas(S, S), ctx = c.getContext('2d');
     const hc = makeCanvas(S, S), hx = hc.getContext('2d');
     ctx.fillStyle = '#b9b3a8'; ctx.fillRect(0, 0, S, S);
@@ -218,7 +218,7 @@ export function subwayTile(color = '#f3f1ea', key = 'w') {
       hx.fillStyle = hg; hx.beginPath(); hx.roundRect(x + 3, y + 3, tw - 6, th - 6, 6); hx.fill();
     }
     grime(ctx, S, S, rnd, 0.05);
-    return { map: toTex(c), normalMap: toTex(heightToNormal(hc, 2.5), { srgb: false }) };
+    return { map: toTex(c), normalMap: G.lite ? null : toTex(heightToNormal(hc, 2.5), { srgb: false }) };
   });
 }
 
@@ -303,7 +303,7 @@ export function diamondPlate() {
         ctxx.beginPath(); ctxx.ellipse(0, 0, 11, 3, 0, 0, Math.PI * 2); ctxx.fill(); ctxx.restore();
       }
     }
-    return { map: toTex(c), normalMap: toTex(heightToNormal(hc, 4), { srgb: false }) };
+    return { map: toTex(c), normalMap: G.lite ? null : toTex(heightToNormal(hc, 4), { srgb: false }) };
   });
 }
 
@@ -325,7 +325,7 @@ export function brickTex() {
     }
     speckle(ctx, S, S, 900, ['#5a2a1a', '#e0b090', '#3a1a10'], 0.5, 2, rnd, 0.4);
     grime(ctx, S, S, rnd, 0.15);
-    return { map: toTex(c), normalMap: toTex(heightToNormal(hc, 3), { srgb: false }) };
+    return { map: toTex(c), normalMap: G.lite ? null : toTex(heightToNormal(hc, 3), { srgb: false }) };
   });
 }
 
@@ -372,7 +372,7 @@ export function vinylTex(color = '#c8312b') {
         ctx.fillStyle = 'rgba(255,255,255,0.25)'; ctx.beginPath(); ctx.arc(cx - 1, cy - 1, 2, 0, Math.PI * 2); ctx.fill();
       }
     }
-    return { map: toTex(c), normalMap: toTex(heightToNormal(hc, 5), { srgb: false }) };
+    return { map: toTex(c), normalMap: G.lite ? null : toTex(heightToNormal(hc, 5), { srgb: false }) };
   });
 }
 

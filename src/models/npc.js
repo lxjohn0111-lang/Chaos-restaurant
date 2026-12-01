@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Noodle, lathe, sphere, torus, cone, cyl, rbox, capsule, cachedGeo, mesh, tubeAlong } from '../gfx/geom.js';
-import { mat, M, makeJellyMaterial } from '../gfx/materials.js';
+import { PhysMat, mat, M, makeJellyMaterial } from '../gfx/materials.js';
 import { G } from '../core/state.js';
 import { clamp, lerp, rand, pick, chance, damp, TAU } from '../core/util.js';
 import * as TX from '../gfx/textures.js';
@@ -103,19 +103,19 @@ let PM = null;
 function pm() {
   if (PM) return PM;
   PM = {
-    eyeWhite: new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.2, clearcoat: 1, emissive: '#ffffff', emissiveIntensity: 0.05 }),
+    eyeWhite: new PhysMat({ color: '#ffffff', roughness: 0.2, clearcoat: 1, emissive: '#ffffff', emissiveIntensity: 0.05 }),
     pupil: new THREE.MeshBasicMaterial({ color: '#0b0b0d' }),
-    dome: new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.0, transparent: true, opacity: 0.18, clearcoat: 1, depthWrite: false, envMapIntensity: 2 }),
+    dome: new PhysMat({ color: '#ffffff', roughness: 0.0, transparent: true, opacity: 0.18, clearcoat: 1, depthWrite: false, envMapIntensity: 2 }),
     eyeRim: mat('#d9dde2', { metal: 0.4, rough: 0.3 }),
     mouth: mat('#3a0d12', { rough: 0.6 }),
     tongue: mat('#ff6f91', { physical: true, rough: 0.3, clearcoat: 0.6 }),
     teeth: mat('#ffffff', { physical: true, rough: 0.2, clearcoat: 1 }),
     brow: mat('#2b1d16', { rough: 0.7 }),
     blush: new THREE.MeshBasicMaterial({ color: '#ff5a7a', transparent: true, opacity: 0.35, depthWrite: false }),
-    glove: new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.4, clearcoat: 0.4, sheen: 0.5 }),
-    shoeVC: new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.35, clearcoat: 0.6 }),
-    lens: new THREE.MeshPhysicalMaterial({ color: '#cfe8ff', roughness: 0, transparent: true, opacity: 0.25, clearcoat: 1, depthWrite: false }),
-    sunLens: new THREE.MeshPhysicalMaterial({ color: '#111', roughness: 0.05, clearcoat: 1, metalness: 0.3 }),
+    glove: new PhysMat({ color: '#ffffff', roughness: 0.4, clearcoat: 0.4, sheen: 0.5 }),
+    shoeVC: new PhysMat({ vertexColors: true, roughness: 0.35, clearcoat: 0.6 }),
+    lens: new PhysMat({ color: '#cfe8ff', roughness: 0, transparent: true, opacity: 0.25, clearcoat: 1, depthWrite: false }),
+    sunLens: new PhysMat({ color: '#111', roughness: 0.05, clearcoat: 1, metalness: 0.3 }),
     gold: mat('#ffcc33', { metal: 1, rough: 0.25 }),
     silver: mat('#e0e4ea', { metal: 1, rough: 0.2 }),
     black: mat('#161618', { rough: 0.5 }),
@@ -394,7 +394,7 @@ export class JellyNPC {
     if (!this.ghost) for (const l of this.legs) this.root.add(l.mesh);
     const gloveM = look.gloves === '#ffffff' ? pm().glove : mat(look.gloves, { physical: true, rough: 0.4, clearcoat: 0.4 });
     this.hands = [0, 1].map((i) => { const h = mesh(gloveGeo(), gloveM, 0, 0, 0, { parent: this.root }); h.scale.x = i === 0 ? 1 : -1; return h; });
-    const shoeM = new THREE.MeshPhysicalMaterial({ vertexColors: true, color: look.shoes, roughness: 0.35, clearcoat: 0.6 });
+    const shoeM = new PhysMat({ vertexColors: true, color: look.shoes, roughness: 0.35, clearcoat: 0.6 });
     this.shoes = [0, 1].map(() => mesh(shoeGeo(), shoeM, 0, 0, 0, { parent: this.root }));
     if (this.ghost) this.shoes.forEach((s) => (s.visible = false));
     this.buildProp();

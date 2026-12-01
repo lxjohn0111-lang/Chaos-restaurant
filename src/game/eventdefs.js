@@ -1,7 +1,7 @@
 // 130+ chaos events. Templates + scripted set pieces.
 import * as THREE from 'three';
 import { G } from '../core/state.js';
-import { M, mat } from '../gfx/materials.js';
+import { PhysMat, M, mat } from '../gfx/materials.js';
 import { mesh, sphere, cachedGeo } from '../gfx/geom.js';
 import { rand, pick, chance, clamp, tween, ease, shuffle, randInt } from '../core/util.js';
 import { MESS_TYPES } from './hazards.js';
@@ -802,7 +802,7 @@ export const EVENT_DEFS = [
     update(ev, dt) {
       if (ev.t < 18 && Math.random() < dt * 2.5 && ev.data.list.filter((e) => !e.dead).length < 14) {
         const g = new THREE.Group();
-        mesh(sphere(0.18, 16, 12), new THREE.MeshPhysicalMaterial({ color: '#e0f7ff', roughness: 0, transparent: true, opacity: 0.35, iridescence: 1, iridescenceIOR: 1.4, clearcoat: 1, depthWrite: false }), 0, 0, 0, { parent: g, cast: false });
+        mesh(sphere(0.18, 16, 12), new PhysMat({ color: '#e0f7ff', roughness: 0, transparent: true, opacity: 0.35, iridescence: 1, iridescenceIOR: 1.4, clearcoat: 1, depthWrite: false }), 0, 0, 0, { parent: g, cast: false });
         const e = entity({ group: g, pos: randFloor().setY(0.8), hb: [0.45, 0.45, 0.45], hbY: 0, prompt: () => ({ text: '🫧 POP!', hot: true }),
           click: (en) => { G.audio.play('pop', { pitch: rand(1, 1.6) }); G.fx.burst('bubble', en.group.position, 6, { size: 0.5 }); G.day.bonus(1, '', en.group.position.clone()); ev.data.popped++; en.dispose(); return true; },
           tick: (en, dt2) => { en.group.position.y += dt2 * 0.25; en.group.position.x += Math.sin(en.t + en.group.id) * dt2 * 0.3; if (en.group.position.y > 3.2) en.dispose(); } });

@@ -62,6 +62,44 @@ export const ui = {
     window.addEventListener('keyup', (e) => { if (e.code === 'Tab') this.showRecipes(false); });
     this.root.addEventListener('mouseover', (e) => { if (e.target.closest && e.target.closest('button')) G.audio.play('uihover'); });
     setTimeout(() => this.h.hint.classList.add('fade'), 25000);
+    this.layout();
+    window.addEventListener('resize', () => this.layout());
+    window.addEventListener('orientationchange', () => setTimeout(() => this.layout(), 300));
+  },
+
+  // ---------- responsive / touch ----------
+  layout() {
+    const w = window.innerWidth, h = window.innerHeight;
+    const compact = h < 600 || w < 900;
+    document.body.classList.toggle('compact', compact);
+    document.body.classList.toggle('portrait', h > w);
+    const z = compact ? Math.max(0.5, Math.min(0.85, Math.min(h / 640, w / 1100))) : 1;
+    const mz = compact ? Math.max(0.55, Math.min(1, Math.min(h / 720, w / 900))) : 1;
+    document.documentElement.style.setProperty('--z', z.toFixed(3));
+    document.documentElement.style.setProperty('--mz', mz.toFixed(3));
+  },
+  onTouchMode() {
+    this.touch = true;
+    this.h.hint.innerHTML = 'Left thumb: <b>move</b> · Right thumb: <b>look</b> · <b>Tap</b> things to use them · <b>Hold</b> to pour/spray/chop';
+    this.h.hint.classList.remove('fade');
+    clearTimeout(this._hintT); this._hintT = setTimeout(() => this.h.hint.classList.add('fade'), 15000);
+  },
+  // swap mouse/keyboard wording for touch wording
+  ctrl(t) {
+    if (!this.touch || typeof t !== 'string') return t;
+    return t.replace(/\(move the mouse\)/g, '(drag on the right side of the screen)')
+      .replace(/with <b>WASD<\/b>/g, 'with the <b>left thumb joystick</b>')
+      .replace(/<b>HOLD click<\/b>/gi, '<b>hold ✋ USE</b> (or press &amp; hold on it)')
+      .replace(/HOLD CLICK/g, 'HOLD USE').replace(/HOLD click/gi, 'hold USE')
+      .replace(/Press <b>TAB<\/b>/g, 'Tap <b>📖</b>').replace(/press TAB/gi, 'tap 📖')
+      .replace(/\bclick\b/g, 'tap').replace(/\bClick\b/g, 'Tap').replace(/\bCLICK\b/g, 'TAP').replace(/\bclicking\b/g, 'tapping');
+  },
+  tapHint(x, y, text, bad = false) {
+    const d = el('div', 'taphint' + (bad ? ' bad' : ''), text ? this.ctrl(text) : '');
+    if (!text) { d.classList.add('dot'); }
+    d.style.left = `${x}px`; d.style.top = `${y}px`;
+    this.root.appendChild(d);
+    setTimeout(() => d.remove(), text ? 1600 : 400);
   },
 
   // ---------- generic helpers ----------
@@ -76,7 +114,7 @@ export const ui = {
 
   toast(html, cls = '', dur = 3.2) {
     const box = $('#toasts');
-    const t = el('div', 'toast ' + cls, html);
+    const t = el('div', 'toast ' + cls, this.ctrl(html));
     box.appendChild(t);
     while (box.children.length > 5) box.firstChild.remove();
     setTimeout(() => t.classList.add('out'), dur * 1000);
@@ -130,8 +168,8 @@ export const ui = {
   setPrompt(p, held) {
     const c = this.h.cross;
     if (p) {
-      const keyHint = p.info ? '' : p.hold ? `<span class="key">HOLD</span>` : `<span class="key">CLICK</span>`;
-      this.h.prompt.innerHTML = `${keyHint}<span class="${p.bad ? 'bad' : p.hot ? 'hot' : p.info ? 'info' : ''}">${p.hold && !p.text.includes('HOLD') ? p.hold : p.text}</span>`;
+      const keyHint = p.info ? '' : p.hold ? `<span class="key">HOLD</span>` : `<span class="key">${this.touch ? 'TAP' : 'CLICK'}</span>`;
+      this.h.prompt.innerHTML = `${keyHint}<span class="${p.bad ? 'bad' : p.hot ? 'hot' : p.info ? 'info' : ''}">${this.ctrl(p.hold && !p.text.includes('HOLD') ? p.hold : p.text)}</span>`;
       this.h.prompt.classList.add('show');
       c.classList.add('active'); c.classList.toggle('bad', !!p.bad);
     } else { this.h.prompt.classList.remove('show'); c.classList.remove('active', 'bad'); }
@@ -315,17 +353,17 @@ export const ui = {
     const d = $('#dialog');
     d.classList.remove('hidden');
     d.className = tutorial ? 'tut' : '';
-    d.innerHTML = `<div class="dp">${portrait}</div><div class="dbody"><div class="ds">${speaker}</div><div class="dt"></div>${objective ? `<div class="dobj">${objective}</div>` : ''}<div class="dopts"></div></div>`;
+    d.innerHTML = `<div class="dp">${portrait}</div><div class="dbody"><div class="ds">${speaker}</div><div class="dt"></div>${objective ? `<div class="dobj">${this.ctrl(objective)}</div>` : ''}<div class="dopts"></div></div>`;
     const tEl = d.querySelector('.dt');
     clearInterval(this._typeI);
     let i = 0;
-    const full = text;
+    const full = this.ctrl(text);
     this._typeI = setInterval(() => { i += 2; tEl.innerHTML = full.slice(0, i); if (i % 6 === 0) G.audio.babble({ pitch: speaker.includes('Sal') ? 0.75 : 1.2, n: 1, mood: 'happy' }); if (i >= full.length) clearInterval(this._typeI); }, 22);
     this.dialogOpts = options;
     const oBox = d.querySelector('.dopts');
     if (options) {
       options.forEach((o, k) => { const b = el('button', 'dopt', `<span class="k">${k + 1}</span>${o.label}`); b.onclick = () => this.pickDialog(k); oBox.appendChild(b); });
-      oBox.insertAdjacentHTML('beforeend', '<div class="dhint">press 1-' + options.length + '</div>');
+      if (!this.touch) oBox.insertAdjacentHTML('beforeend', '<div class="dhint">press 1-' + options.length + '</div>');
     }
     this.dialogOpen = true;
   },
@@ -338,7 +376,7 @@ export const ui = {
     if (on && r.classList.contains('hidden')) {
       const U = (k) => G.prog.isUnlocked(k);
       const card = (icon, name, steps, unlock) => `<div class="rc ${unlock && !U(unlock) ? 'locked' : ''}"><div class="ri">${icon}</div><div class="rn">${name}${unlock && !U(unlock) ? ` <span class="lock">🔒 Lv ${G.prog.unlockLevel(unlock)}</span>` : ''}</div><ol>${steps.map((s) => `<li>${s}</li>`).join('')}</ol></div>`;
-      r.innerHTML = `<div class="rbook"><div class="rh">📖 RECIPE BOOK <span>(hold Tab)</span></div><div class="rgrid">
+      r.innerHTML = `<div class="rbook"><div class="rh">📖 RECIPE BOOK <span>${this.touch ? '(tap anywhere to close)' : '(hold Tab)'}</span></div><div class="rgrid">
         ${card('🍔', 'Burger', ['Plate → island', 'Add a 🍔 bun', 'Grill a 🥩 patty, FLIP it, take it when green', 'Add toppings the ticket asks for (chop 🥬🍅🧅 first!)'])}
         ${card('🍳', 'Eggs', ['Grab an 🥚 egg', 'Crack it into a pan on the stove', 'Scoop it onto a plate when PERFECT'], 'egg')}
         ${card('🥪', 'Sandwich', ['Plate + 🍞 bread', 'Add 🍖 ham / 🧀 cheese / veggies as ordered'], 'sandwich')}
@@ -381,8 +419,8 @@ export const ui = {
   hideLoading() { const l = $('#loading'); if (l) { l.classList.add('done'); setTimeout(() => l.remove(), 700); } },
 
   showClickStart(text = 'CLICK TO CLOCK IN') {
-    const touchOnly = window.matchMedia && !window.matchMedia('(pointer: fine)').matches && ('ontouchstart' in window);
-    const s = this.screen(`<div class="clickstart"><div class="cs-logo">CHAOS<br><span>COOKING SIMULATOR</span></div><div class="cs-btn">🖱️ ${text}</div><div class="cs-sub">${touchOnly ? '⌨️ This game needs a keyboard &amp; mouse (desktop)' : 'WASD + Mouse · works best with headphones 🎧'}</div></div>`, 'clear');
+    const t = this.touch;
+    const s = this.screen(`<div class="clickstart"><div class="cs-logo">CHAOS<br><span>COOKING SIMULATOR</span></div><div class="cs-btn">${t ? '👆' : '🖱️'} ${this.ctrl(text)}</div><div class="cs-sub">${t ? 'Best in landscape · sound on 🔊' : 'WASD + Mouse · works best with headphones 🎧'}</div></div>`, 'clear');
     s.onclick = () => { s.onclick = null; G.begin(); };
   },
 

@@ -14,7 +14,8 @@ import { initMaterials } from './gfx/materials.js';
 import { Post } from './gfx/post.js';
 import { FX } from './gfx/fx.js';
 import { World } from './world/world.js';
-import { ItemManager } from './game/items.js';
+import { ItemManager, Item, DEFS as ITEM_DEFS } from './game/items.js';
+import { CRITTERS } from './models/critters.js';
 import { Stations } from './game/stations.js';
 import { Player, Input } from './game/player.js';
 import { CustomerManager } from './game/customers.js';
@@ -26,6 +27,7 @@ import { orders } from './game/orders.js';
 import { tutorial } from './game/tutorial.js';
 import { ui } from './ui/ui.js';
 import { JellyNPC, randomLook } from './models/npc.js';
+import { initTouch, isTouchDevice } from './ui/touch.js';
 import { updateTweens, updateTimers, clamp, damp, rand, pick } from './core/util.js';
 
 Object.assign(G, { sdk, save, audio, prog, day, events, orders, tutorial, ui });
@@ -38,7 +40,39 @@ window.__G = G; // debugging handle
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
 const OUTFITS = { white: '#f8f9fa', red: '#e03131', black: '#2b2b2e', blue: '#1c7ed6', pink: '#f783ac', gold: '#ffcc33' };
 
+// "Lite" mode for phones / weak GPUs: strip the expensive physical-material features
+// (clearcoat, sheen, iridescence) everywhere. Fewer, much cheaper shaders = faster loading and rendering.
+function enableLiteMaterials() {
+  const P = THREE.MeshPhysicalMaterial.prototype;
+  for (const k of ['clearcoat', 'sheen', 'iridescence', 'transmission']) {
+    try { Object.defineProperty(P, k, { get() { return 0; }, set() {}, configurable: true }); } catch (e) { /* ignore */ }
+  }
+}
+
+// Compile every shader during the loading screen (in small chunks so the bar keeps moving),
+// instead of freezing on the first rendered frame.
+async function warmupShaders(renderer, scene, camera, from, to) {
+  const t0 = performance.now();
+  try { renderer.compile(scene, camera); } catch (e) { console.warn(e); return; }
+  const progs = renderer.info.programs.slice();
+  const parallel = renderer.extensions.has('KHR_parallel_shader_compile');
+  if (parallel) {
+    while (performance.now() - t0 < 12000) {
+      const ready = progs.filter((p) => p.isReady()).length;
+      ui.showLoading(from + (to - from) * (ready / Math.max(1, progs.length)), `Warming up the grill (${ready}/${progs.length})...`);
+      if (ready >= progs.length) break;
+      await nextFrame();
+    }
+  } else {
+    for (let i = 0; i < progs.length; i++) {
+      progs[i].getUniforms(); // forces compile + link now
+      if (i % 3 === 2) { ui.showLoading(from + (to - from) * (i / progs.length), `Warming up the grill (${i + 1}/${progs.length})...`); await nextFrame(); }
+    }
+  }
+}
+
 function guessQuality() {
+  if (isTouchDevice()) return 'low';
   try {
     const c = document.createElement('canvas');
     const gl = c.getContext('webgl2');
@@ -51,18 +85,32 @@ function guessQuality() {
   } catch (e) { return 'medium'; }
 }
 
+const bootT0 = performance.now();
+const bootTimes = (window.__bootTimes = []);
+let lastMark = bootT0;
+const mark = (name) => { const n = performance.now(); bootTimes.push(`${name}: ${Math.round(n - lastMark)}ms`); lastMark = n; };
+
 async function boot() {
+  mark('js-start(' + Math.round(bootT0) + ')');
   ui.init();
   ui.showLoading(0.03, 'Waking up the chef...');
-  await sdk.init();
+  // fonts are needed for the signs/labels painted on canvases; load them while the SDK boots
+  const fontsReady = (document.fonts && document.fonts.load
+    ? Promise.race([Promise.all(['40px "Lilita One"', '800 16px Nunito', '900 16px Nunito'].map((f) => document.fonts.load(f))), new Promise((r) => setTimeout(r, 2500))])
+    : Promise.resolve()).catch(() => {});
+  await Promise.all([sdk.init(), fontsReady]);
+  mark('sdk');
   sdk.loadingStart();
   save.load();
   const S = save.data.settings;
   G.autoQuality = guessQuality();
   G.quality = S.quality === 'auto' ? G.autoQuality : S.quality;
+  G.isMobile = isTouchDevice();
+  G.lite = G.quality === 'low';
+  if (G.lite) enableLiteMaterials();
 
   const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', stencil: false, depth: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, G.quality === 'high' ? 2 : G.quality === 'medium' ? 1.25 : 0.85));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, G.quality === 'high' ? 2 : G.quality === 'medium' ? 1.25 : G.isMobile ? 1 : 0.85));
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.shadowMap.enabled = G.quality !== 'low';
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -83,6 +131,7 @@ async function boot() {
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   scene.environmentIntensity = 0.45;
+  mark('renderer+env');
 
   ui.showLoading(0.1, 'Sharpening the knives...');
   await nextFrame();
@@ -92,26 +141,47 @@ async function boot() {
   G.hazards = new Hazards();
   G.customers = new CustomerManager();
   G.stations = new Stations();
+  mark('materials');
   ui.showLoading(0.2, 'Painting the walls (badly)...');
   await nextFrame();
   const world = new World(scene);
   G.world = world;
   world.build(save.data.profile);
+  mark('world.build');
   ui.showLoading(0.5, 'Hiring jelly people...');
   await nextFrame();
   for (const id of Object.keys(save.data.decor)) world.setDecor(id, true);
   G.stations.build();
   G.input = new Input(renderer.domElement);
+  initTouch(G.input);
+  if (G.isMobile) G.input.enableTouch();
+  window.addEventListener('touchstart', () => G.input.enableTouch(), { passive: true });
+  const rh = document.createElement('div'); rh.id = 'rotate-hint'; rh.textContent = '🔄 Turn your phone sideways for a wider view'; document.getElementById('ui').appendChild(rh);
   G.player = new Player(camera);
   G.player.setOutfit(OUTFITS[save.data.profile.outfit] || '#f8f9fa');
+  mark('decor+stations+player');
   ui.showLoading(0.65, 'Teaching the grill to sizzle...');
   await nextFrame();
   G.post = new Post(renderer, scene, camera, G.quality);
   G.post.setSize(renderer.domElement.width, renderer.domElement.height);
   ambient.init();
-  ui.showLoading(0.8, 'Compiling shaders (this is the slow part)...');
+  mark('post+ambient');
+  ui.showLoading(0.72, 'Warming up the grill...');
   await nextFrame();
-  try { if (renderer.compileAsync) await Promise.race([renderer.compileAsync(scene, camera), new Promise((r) => setTimeout(r, 8000))]); } catch (e) { console.warn(e); }
+  // one of every food/tool, a few customers and every critter, so their shaders compile now (not mid-shift)
+  const warm = new THREE.Group();
+  const warmItems = [];
+  for (const type of Object.keys(ITEM_DEFS)) { try { const it = new Item(type); warmItems.push(it); warm.add(it.group); } catch (e) { /* ignore */ } }
+  for (let i = 0; i < 4; i++) { try { warm.add(new JellyNPC(randomLook()).root); } catch (e) { /* ignore */ } }
+  for (const k of Object.keys(CRITTERS)) { try { warm.add(CRITTERS[k].build().root); } catch (e) { /* ignore */ } }
+  warm.position.set(0, -50, 0);
+  scene.add(warm);
+  await warmupShaders(renderer, scene, camera, 0.72, 0.97);
+  scene.remove(warm);
+  for (const it of warmItems) G.items.remove(it); // Item registers itself in the live list; take them out again
+  world.setTimeOfDay(0.05);
+  G.post.render(); // first full frame (post + any remaining shaders) while the loading screen is still up
+  mark('compile(' + renderer.info.programs.length + ' programs)');
   ui.showLoading(1, 'Opening the doors!');
   await nextFrame();
 
@@ -137,11 +207,13 @@ async function boot() {
   if (login.isNew && save.data.meta.runs > 0) setTimeout(() => ui.toast(`🔥 <b>Daily login streak: ${login.streak}!</b> +${login.reward} 🥄`, 'gold', 5), 800);
   last = performance.now();
   requestAnimationFrame(loop);
+  requestAnimationFrame(() => requestAnimationFrame(() => { mark('first-frames'); console.info('[boot]', bootTimes.join(' | ')); }));
 }
 
 // ---------- state machine ----------
 G.setState = (s) => {
   G.state = s;
+  document.body.dataset.state = s;
   const playing = s === 'playing';
   ui.showHUD(playing || s === 'paused');
   if (playing) sdk.gameplayStart(); else sdk.gameplayStop();
@@ -196,7 +268,7 @@ G.nextDay = async () => {
 G.applyQuality = (q) => {
   G.quality = q;
   const r = G.renderer;
-  r.setPixelRatio(Math.min(window.devicePixelRatio, q === 'high' ? 2 : q === 'medium' ? 1.25 : 0.85));
+  r.setPixelRatio(Math.min(window.devicePixelRatio, q === 'high' ? 2 : q === 'medium' ? 1.25 : G.resDrop ? 0.7 : G.isMobile ? 1 : 0.85));
   r.setSize(window.innerWidth, window.innerHeight);
   const sh = q !== 'low';
   if (r.shadowMap.enabled !== sh) { r.shadowMap.enabled = sh; G.world.key.castShadow = sh; G.scene.traverse((o) => { if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => (m.needsUpdate = true)); }); }
@@ -217,7 +289,7 @@ function onResize() {
 // ---------- ambient life: pedestrians on the sidewalk ----------
 const ambient = {
   list: [],
-  init() { for (let i = 0; i < 2; i++) this.spawn(rand(-14, 14)); },
+  init() { for (let i = 0; i < (G.lite ? 1 : 2); i++) this.spawn(rand(-14, 14)); },
   spawn(x = null) {
     const L = randomLook(); L.prop = pick(['none', 'balloon', 'phone', 'newspaper', 'coffee']);
     const n = new JellyNPC(L);
@@ -235,7 +307,7 @@ const ambient = {
       if (Math.abs(p.n.root.position.x) > 19) { p.n.dispose(); p.dead = true; }
     }
     this.list = this.list.filter((p) => !p.dead);
-    if (this.list.length < 2 && Math.random() < dt * 0.3) this.spawn();
+    if (this.list.length < (G.lite ? 1 : 2) && Math.random() < dt * 0.3) this.spawn();
   }
 };
 
@@ -285,7 +357,8 @@ function loop(now) {
       frameAcc += dt; frames++;
       if (frameAcc > 6) {
         const avg = frameAcc / frames;
-        if (avg > 1 / 32 && G.quality !== 'low') { G.applyQuality(G.quality === 'high' ? 'medium' : 'low'); ui.toast('⚙️ Graphics adjusted for smoother play', 'small'); frameAcc = 0; frames = 0; if (G.quality === 'low') qualityChecked = true; }
+        if (avg > 1 / 32 && G.quality !== 'low') { G.applyQuality(G.quality === 'high' ? 'medium' : 'low'); ui.toast('⚙️ Graphics adjusted for smoother play', 'small'); frameAcc = 0; frames = 0; }
+        else if (avg > 1 / 26 && G.quality === 'low' && !G.resDrop) { G.resDrop = true; G.applyQuality('low'); qualityChecked = true; } // still slow: render at a lower resolution
         else qualityChecked = true;
       }
     }

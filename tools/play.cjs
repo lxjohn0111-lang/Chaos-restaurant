@@ -3,7 +3,11 @@ const { chromium } = require('playwright');
 const out = process.argv[2], scen = process.argv[3] || 'intro';
 (async () => {
   const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });
-  const page = await browser.newPage({ viewport: { width: +(process.env.VW || 1280), height: +(process.env.VH || 720) } });
+  const MOBILE = !!process.env.MOBILE;
+  const ctx = await browser.newContext(MOBILE
+    ? { viewport: { width: +(process.env.VW || 844), height: +(process.env.VH || 390) }, isMobile: true, hasTouch: true, deviceScaleFactor: 1, userAgent: 'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36' }
+    : { viewport: { width: +(process.env.VW || 1280), height: +(process.env.VH || 720) } });
+  const page = await ctx.newPage();
   const errs = [];
   page.on('console', m => { const t = m.text(); if ((m.type() === 'error' || m.type() === 'warning') && !t.includes('GPU stall') && !t.includes('GL Driver')) errs.push(m.type() + ': ' + t); });
   page.on('pageerror', e => { const m = 'PAGEERROR: ' + e.message + '\n' + (e.stack||'').split('\n').slice(0,6).join('\n'); errs.push(m); console.log(m); });
@@ -24,7 +28,8 @@ const out = process.argv[2], scen = process.argv[3] || 'intro';
   const ev = (fn, arg) => page.evaluate(fn, arg);
   await shot('01_intro');
   if (scen !== 'intro') {
-    await page.mouse.click(Math.round((+(process.env.VW || 1280)) / 2), Math.round((+(process.env.VH || 720)) * 0.55));
+    const cx = Math.round((+(process.env.VW || (MOBILE ? 844 : 1280))) / 2), cy = Math.round((+(process.env.VH || (MOBILE ? 390 : 720))) * 0.55);
+    if (MOBILE) await page.touchscreen.tap(cx, cy); else await page.mouse.click(cx, cy);
     await page.waitForTimeout(2500);
     await shot('02_start');
     const scenarios = require('./scenarios.cjs');

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { G } from '../core/state.js';
 import { rbox, mesh, bakeStatic, bakeLocal, cachedGeo } from '../gfx/geom.js';
-import { mat, M } from '../gfx/materials.js';
+import { PhysMat, mat, M } from '../gfx/materials.js';
 import * as TX from '../gfx/textures.js';
 import * as K from '../models/kitchen.js';
 import * as D from '../models/decor.js';
@@ -133,12 +133,12 @@ export class World {
     // ---------- floors ----------
     const ft = TX.floorTextures(profile.floor);
     this.mats.floor = new THREE.MeshStandardMaterial({ map: ft.map, normalMap: ft.normalMap, roughnessMap: ft.roughnessMap, roughness: 0.85, metalness: 0.0, envMapIntensity: 0.6 });
-    for (const t of [ft.map, ft.normalMap, ft.roughnessMap]) t.repeat.set(18 / 2.4, (R.maxZ - KITCHEN_Z) / 2.4);
+    for (const t of [ft.map, ft.normalMap, ft.roughnessMap].filter(Boolean)) t.repeat.set(18 / 2.4, (R.maxZ - KITCHEN_Z) / 2.4);
     const dfloor = mesh(new THREE.PlaneGeometry(18, R.maxZ - KITCHEN_Z), this.mats.floor, 0, 0, (R.maxZ + KITCHEN_Z) / 2, { rx: -Math.PI / 2, cast: false });
     dfloor.userData.noBake = true; this.root.add(dfloor); this.dfloor = dfloor;
     const kt = TX.floorTextures('quarry');
     const kfm = new THREE.MeshStandardMaterial({ map: kt.map, normalMap: kt.normalMap, roughnessMap: kt.roughnessMap, roughness: 0.9, envMapIntensity: 0.5 });
-    for (const t of [kt.map, kt.normalMap, kt.roughnessMap]) t.repeat.set(18 / 1.6, (KITCHEN_Z - R.minZ) / 1.6);
+    for (const t of [kt.map, kt.normalMap, kt.roughnessMap].filter(Boolean)) t.repeat.set(18 / 1.6, (KITCHEN_Z - R.minZ) / 1.6);
     mesh(new THREE.PlaneGeometry(18, KITCHEN_Z - R.minZ), kfm, 0, 0, (KITCHEN_Z + R.minZ) / 2, { rx: -Math.PI / 2, cast: false, parent: S });
     // ceiling
     mesh(new THREE.PlaneGeometry(18, 14), new THREE.MeshStandardMaterial({ map: ceilingTex(), roughness: 0.9 }), 0, R.H, 0, { rx: Math.PI / 2, cast: false, parent: S });
@@ -195,7 +195,7 @@ export class World {
       mesh(rbox(w + 0.1, 0.08, 0.2, 0.02), frameM, cx, winY1, FZ - 0.02, { parent: S });
       for (let k = 0; k <= 4; k++) mesh(rbox(0.07, winY1 - winY0, 0.18, 0.02), frameM, x0 + k * w / 4, (winY0 + winY1) / 2, FZ - 0.02, { parent: S });
       mesh(rbox(w, 0.05, 0.12, 0.01), frameM, cx, 2.25, FZ - 0.02, { parent: S });
-      const glass = mesh(new THREE.PlaneGeometry(w, winY1 - winY0), new THREE.MeshPhysicalMaterial({ color: '#cfe9ff', roughness: 0.02, transparent: true, opacity: 0.08, clearcoat: 1, depthWrite: false, envMapIntensity: 0.7 }), cx, (winY0 + winY1) / 2, FZ, { ry: Math.PI, cast: false, recv: false });
+      const glass = mesh(new THREE.PlaneGeometry(w, winY1 - winY0), new PhysMat({ color: '#cfe9ff', roughness: 0.02, transparent: true, opacity: 0.08, clearcoat: 1, depthWrite: false, envMapIntensity: 0.7 }), cx, (winY0 + winY1) / 2, FZ, { ry: Math.PI, cast: false, recv: false });
       glass.userData.noBake = true; this.root.add(glass);
     }
     // window decals: restaurant name letters (painted on glass, mirrored from inside), OPEN neon facing out
@@ -269,7 +269,7 @@ export class World {
     const SCZ = -1.65, SCH = 1.0;
     for (const [x0, x1] of [[-5.4, -0.75], [0.75, 5.4]]) {
       const w = x1 - x0, cx = (x0 + x1) / 2;
-      const c = K.counter(w, 0.7, SCH, { doors: Math.round(w / 0.75), topMat: new THREE.MeshPhysicalMaterial({ map: TX.woodTex('#7a4a25', 'sc'), roughness: 0.3, clearcoat: 0.8 }), bodyMat: mat('#c8312b', { physical: true, rough: 0.4, clearcoat: 0.6 }), doorMat: mat('#d9433b', { physical: true, rough: 0.4, clearcoat: 0.6 }) });
+      const c = K.counter(w, 0.7, SCH, { doors: Math.round(w / 0.75), topMat: new PhysMat({ map: TX.woodTex('#7a4a25', 'sc'), roughness: 0.3, clearcoat: 0.8 }), bodyMat: mat('#c8312b', { physical: true, rough: 0.4, clearcoat: 0.6 }), doorMat: mat('#d9433b', { physical: true, rough: 0.4, clearcoat: 0.6 }) });
       place(c, cx, SCZ, Math.PI, S);
       this.boxCollider(x0, x1, SCZ - 0.36, SCZ + 0.36, SCH);
       this.addSurface('counter' + (x0 < 0 ? 'L' : 'R'), x0 + 0.05, x1 - 0.05, SCZ - 0.3, SCZ + 0.3, SCH, 'x', 0.5);
@@ -326,7 +326,7 @@ export class World {
     this.menuCanvas = TX.makeCanvas(1024, 512);
     this.menuTex = new THREE.CanvasTexture(this.menuCanvas); this.menuTex.colorSpace = THREE.SRGBColorSpace;
     const mb = new THREE.Group(); mb.position.set(0, 2.55, R.minZ + 0.04); this.root.add(mb);
-    mesh(rbox(3.9, 1.95, 0.08, 0.03), new THREE.MeshPhysicalMaterial({ map: TX.woodTex('#5a3417', 'mb'), roughness: 0.4, clearcoat: 0.6 }), 0, 0, 0, { parent: mb });
+    mesh(rbox(3.9, 1.95, 0.08, 0.03), new PhysMat({ map: TX.woodTex('#5a3417', 'mb'), roughness: 0.4, clearcoat: 0.6 }), 0, 0, 0, { parent: mb });
     mesh(new THREE.PlaneGeometry(3.7, 1.8), new THREE.MeshStandardMaterial({ map: this.menuTex, roughness: 0.9, emissive: '#ffffff', emissiveMap: this.menuTex, emissiveIntensity: 0.12 }), 0, 0, 0.045, { parent: mb, cast: false });
     // clock
     this.clock = D.wallClock(); this.clock.position.set(8.96, 2.55, 3.4); this.clock.rotation.y = -Math.PI / 2; this.root.add(this.clock);
@@ -415,7 +415,7 @@ export class World {
     // neighbors on our side of the street
     const bt = TX.brickTex();
     const brickM = new THREE.MeshStandardMaterial({ map: bt.map, normalMap: bt.normalMap, roughness: 0.85 });
-    bt.map.repeat.set(6, 4); bt.normalMap.repeat.set(6, 4);
+    bt.map.repeat.set(6, 4); if (bt.normalMap) bt.normalMap.repeat.set(6, 4);
     mesh(new THREE.BoxGeometry(25, 10, 1), brickM, -21.6, 5, 7.6, { parent: O, cast: false });
     mesh(new THREE.BoxGeometry(25, 10, 1), brickM, 21.6, 5, 7.6, { parent: O, cast: false });
     // our facade top + awning over windows
@@ -482,7 +482,7 @@ export class World {
     this.mats.paint.color.set(WALL_COLORS[p.wall] || '#a8e6cf');
     if (!initial || true) {
       const ft = TX.floorTextures(p.floor);
-      for (const t of [ft.map, ft.normalMap, ft.roughnessMap]) t.repeat.set(18 / 2.4, (ROOM.maxZ - KITCHEN_Z) / 2.4);
+      for (const t of [ft.map, ft.normalMap, ft.roughnessMap].filter(Boolean)) t.repeat.set(18 / 2.4, (ROOM.maxZ - KITCHEN_Z) / 2.4);
       this.mats.floor.map = ft.map; this.mats.floor.normalMap = ft.normalMap; this.mats.floor.roughnessMap = ft.roughnessMap; this.mats.floor.needsUpdate = true;
     }
     D.setTableTop(this.mats.tableTop, p.tabletop);

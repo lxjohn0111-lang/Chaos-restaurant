@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { G } from '../core/state.js';
 import { clamp, damp, lerp, rand, tween, ease } from '../core/util.js';
 import { sphere, capsule, cyl, torus, mesh, cachedGeo } from '../gfx/geom.js';
-import { mat, makeOutlineMaterial, setOutline } from '../gfx/materials.js';
+import { PhysMat, mat, makeOutlineMaterial, setOutline } from '../gfx/materials.js';
 
 // ---------------- Input ----------------
 const GAME_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'ShiftLeft', 'ShiftRight', 'KeyE', 'KeyQ', 'KeyF', 'Tab', 'KeyR']);
@@ -15,6 +15,9 @@ export class Input {
     this.down = [false, false, false]; this.mPressed = [false, false, false]; this.mReleased = [false, false, false];
     this.locked = false; this.fallback = false; this.lockFailT = 0;
     this.onUnlock = null;
+    // touch controls state (filled by ui/touch.js)
+    this.touch = false; this.moveX = 0; this.moveY = 0; this.run = false;
+    this.taps = []; this.touchHold = null; this.touchHoldStarted = false; this.touchHoldEnded = false;
     window.addEventListener('keydown', (e) => {
       if (GAME_KEYS.has(e.code) && (G.state === 'playing' || G.state === 'intro')) e.preventDefault();
       if (!this.keys[e.code]) this.pressed[e.code] = true;
@@ -42,19 +45,24 @@ export class Input {
       if (this.locked && this.onLock) this.onLock();
     });
     document.addEventListener('pointerlockerror', () => { this.lockFailT = performance.now(); if (!this.locked) { this.fallback = true; this.onLock && this.onLock(); } });
-    // touch: not supported (desktop game) - keep the page from scrolling
     canvas.addEventListener('wheel', (e) => e.preventDefault(), { passive: false });
   }
+  enableTouch() {
+    if (this.touch) return;
+    this.touch = true;
+    document.body.classList.add('touch');
+    G.ui && G.ui.onTouchMode && G.ui.onTouchMode();
+  }
   requestLock() {
-    if (this.locked) return;
+    if (this.locked || this.touch) return;
     try {
       const r = this.canvas.requestPointerLock({ unadjustedMovement: false });
       if (r && r.catch) r.catch(() => { this.fallback = true; this.onLock && this.onLock(); });
     } catch (e) { this.fallback = true; this.onLock && this.onLock(); }
   }
   exitLock() { if (document.pointerLockElement) document.exitPointerLock(); }
-  get active() { return this.locked || this.fallback; }
-  endFrame() { this.pressed = {}; this.mdx = 0; this.mdy = 0; this.mPressed = [false, false, false]; this.mReleased = [false, false, false]; }
+  get active() { return this.locked || this.fallback || this.touch; }
+  endFrame() { this.pressed = {}; this.mdx = 0; this.mdy = 0; this.mPressed = [false, false, false]; this.mReleased = [false, false, false]; this.taps.length = 0; this.touchHoldStarted = false; this.touchHoldEnded = false; }
 }
 
 // ---------------- Player ----------------
@@ -93,7 +101,7 @@ export class Player {
     const hand = new THREE.Group();
     anchor.add(hand);
     this.hand = hand;
-    const glove = new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.45, clearcoat: 0.3, sheen: 0.6 });
+    const glove = new PhysMat({ color: '#ffffff', roughness: 0.45, clearcoat: 0.3, sheen: 0.6 });
     this.sleeveMat = mat('#f8f9fa', { physical: true, rough: 0.7, sheen: 0.6 });
     // palm & fingers
     const palm = mesh(sphere(0.06, 16, 12), glove, 0, -0.04, 0.02, { parent: hand, s: [1, 0.55, 1.15], cast: false });
@@ -183,9 +191,10 @@ export class Player {
       if (I.keys.KeyA || I.keys.ArrowLeft) mx -= 1;
       if (I.keys.KeyD || I.keys.ArrowRight) mx += 1;
     }
+    if (I.touch && !this.frozen && (I.moveX || I.moveY)) { mx += I.moveX; mz += I.moveY; }
     const len = Math.hypot(mx, mz);
-    if (len > 0) { mx /= len; mz /= len; }
-    const sprint = I.keys.ShiftLeft || I.keys.ShiftRight;
+    if (len > 1) { mx /= len; mz /= len; }
+    const sprint = I.keys.ShiftLeft || I.keys.ShiftRight || (I.run && len > 0.6);
     let speed = (sprint ? 5.6 : 3.7) * G.mods.playerSpeed * (G.day.has('sneakers') ? 1.1 : 1) * (G.day.has('skates') ? 1.25 : 1);
     const cy = Math.cos(this.yaw), sy = Math.sin(this.yaw);
     const wx = mx * cy + mz * sy, wz = -mx * sy + mz * cy;
@@ -238,7 +247,10 @@ export class Player {
       this.pos.z - bobX * sy + (Math.random() - 0.5) * shake
     );
     this.cam.rotation.set(this.pitch + (Math.random() - 0.5) * shake * 0.3, this.yaw, this.roll + Math.cos(this.bob) * 0.006 * this.bobAmt, 'YXZ');
-    const fovT = (S.fov || 75) + (sprint && hsp > 4 ? 6 : 0) + this.fovKick;
+    // keep a sensible horizontal field of view on tall (portrait) screens
+    let baseFov = S.fov || 75;
+    if (this.cam.aspect < 1.25) baseFov = Math.min(100, THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(baseFov) / 2) * 1.25 / this.cam.aspect)));
+    const fovT = baseFov + (sprint && hsp > 4 ? 6 : 0) + this.fovKick;
     this.fovKick = damp(this.fovKick, 0, 6, dt);
     if (Math.abs(this.cam.fov - fovT) > 0.05) { this.cam.fov = damp(this.cam.fov, fovT, 8, dt); this.cam.updateProjectionMatrix(); }
     // viewmodel
@@ -290,25 +302,41 @@ export class Player {
   }
 
   // ---------------- interaction ----------------
+  // find the first interactable under a screen point (NDC); centre = crosshair
+  pick(nx = 0, ny = 0) {
+    this.ray.setFromCamera({ x: nx, y: ny }, this.cam);
+    const hits = this.ray.intersectObjects(this._hbList || (this._hbList = []), false);
+    for (const h of hits) {
+      const ia = h.object.userData.ia;
+      if (!ia || ia === this.held) continue;
+      const ctx = { held: this.held, point: h.point, sub: h.object.userData.sub, dist: h.distance };
+      const pr = ia.prompt(ctx);
+      if (!pr) continue;
+      return { ia, ctx, prompt: pr };
+    }
+    return null;
+  }
+  ndc(p) { return { x: (p.x / window.innerWidth) * 2 - 1, y: -(p.y / window.innerHeight) * 2 + 1 }; }
+
   updateInteract(dt) {
     const I = G.input;
-    const prevHover = this.hover;
     this.hover = null;
     let prompt = null;
-    if (!this.frozen && I.active) {
-      this.ray.setFromCamera({ x: 0, y: 0 }, this.cam);
-      const hits = this.ray.intersectObjects([...G.hitboxSet], false);
-      for (const h of hits) {
-        const ia = h.object.userData.ia;
-        if (!ia) continue;
-        if (ia === this.held) continue;
-        const ctx = { held: this.held, point: h.point, sub: h.object.userData.sub, dist: h.distance };
-        const pr = ia.prompt(ctx);
-        if (!pr) continue;
-        this.hover = { ia, ctx, prompt: pr };
-        prompt = pr;
-        break;
+    this._hbList = [...G.hitboxSet];
+    // touch: taps interact with whatever you tap, wherever it is on screen
+    if (!this.frozen && I.touch && I.taps.length) {
+      for (const t of I.taps) {
+        const n = this.ndc(t);
+        const h = this.pick(n.x, n.y);
+        if (!h) { G.ui.tapHint(t.x, t.y, null); continue; }
+        if (h.prompt.info || h.prompt.bad) G.ui.tapHint(t.x, t.y, h.prompt.text, h.prompt.bad);
+        if (!h.prompt.info) this.doInteract(h);
       }
+    }
+    if (!this.frozen && I.active) {
+      const aim = I.touchHold ? this.ndc(I.touchHold) : { x: 0, y: 0 };
+      this.hover = this.pick(aim.x, aim.y);
+      prompt = this.hover ? this.hover.prompt : null;
     }
     // outline
     const target = this.hover ? (this.hover.prompt.outline || this.hover.ia.outlineRoot || (this.hover.ia.group) || (this.hover.ia.npc && this.hover.ia.npc.root) || (this.hover.ia.model && this.hover.ia.model.root)) : null;
@@ -330,16 +358,18 @@ export class Player {
     // tool: extinguisher spraying
     const held = this.held;
     this.spraying = false;
-    if (held && held.def.tool === 'spray' && I.down[0]) { this.spraying = true; G.hazards.spray(dt); }
-    else if (held && held.def.tool === 'mop' && I.down[0] && this.hover && this.hover.ia.isMess) { this.hover.ia.scrub(dt); this.punch(0.15); }
+    const down0 = I.down[0] || !!I.touchHold;
+    const pressed0 = I.mPressed[0] || I.touchHoldStarted;
+    if (held && held.def.tool === 'spray' && down0) { this.spraying = true; G.hazards.spray(dt); }
+    else if (held && held.def.tool === 'mop' && down0 && this.hover && this.hover.ia.isMess) { this.hover.ia.scrub(dt); this.punch(0.15); }
     else {
       // click / hold logic
-      if (I.mPressed[0] && this.hover) {
+      if (pressed0 && this.hover) {
         if (this.hover.ia.hold) this.holdState = { ia: this.hover.ia, ctx: this.hover.ctx, t: 0, used: false };
         else { this.doInteract(this.hover); }
       }
       if (this.holdState) {
-        if (I.down[0]) {
+        if (down0) {
           this.holdState.t += dt;
           const cur = this.hover && this.hover.ia === this.holdState.ia ? this.hover.ctx : this.holdState.ctx;
           cur.held = this.held;

@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { lathe, blobDisc, ruffleDisc, wavyStrip, tubeAlong, squiggle, rbox, cyl, sphere, torus, cone, cachedGeo, mesh, capsule } from '../gfx/geom.js';
-import { mat, M, makePattyMaterial, makeCheeseMaterial } from '../gfx/materials.js';
+import { PhysMat, mat, M, makePattyMaterial, makeCheeseMaterial } from '../gfx/materials.js';
 import * as TX from '../gfx/textures.js';
 import { seeded, lerp, clamp, noise2 } from '../core/util.js';
 
@@ -36,51 +36,51 @@ function fm() {
     const t = new THREE.CanvasTexture(c); return t;
   })();
   FM = {
-    bun: new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.5, sheen: 0.7, sheenColor: C('#ffd9a0'), sheenRoughness: 0.4, clearcoat: 0.35, clearcoatRoughness: 0.35 }),
+    bun: new PhysMat({ vertexColors: true, roughness: 0.5, sheen: 0.7, sheenColor: C('#ffd9a0'), sheenRoughness: 0.4, clearcoat: 0.35, clearcoatRoughness: 0.35 }),
     crumb: new THREE.MeshStandardMaterial({ color: '#f3dfae', map: crumbMap, roughness: 0.9 }),
     seed: mat('#f6e7c1', { rough: 0.4 }),
     breadCrumb: new THREE.MeshStandardMaterial({ color: '#ffffff', map: breadMap, roughness: 0.92 }),
-    crust: new THREE.MeshPhysicalMaterial({ color: '#b8722f', roughness: 0.6, sheen: 0.5, sheenColor: C('#ffcf8a') }),
+    crust: new PhysMat({ color: '#b8722f', roughness: 0.6, sheen: 0.5, sheenColor: C('#ffcf8a') }),
     cheeseAlpha,
-    lettuce: new THREE.MeshPhysicalMaterial({ map: TX.lettuceTex(), side: THREE.DoubleSide, roughness: 0.45, sheen: 0.4, sheenColor: C('#eaffc0'), clearcoat: 0.3 }),
+    lettuce: new PhysMat({ map: TX.lettuceTex(), side: THREE.DoubleSide, roughness: 0.45, sheen: 0.4, sheenColor: C('#eaffc0'), clearcoat: 0.3 }),
     lettuceCore: mat('#d9f2a0', { rough: 0.5 }),
-    tomato: new THREE.MeshPhysicalMaterial({ color: '#d8231c', roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.08 }),
-    tomatoSlice: new THREE.MeshPhysicalMaterial({ map: TX.tomatoSliceTex(), roughness: 0.25, clearcoat: 0.8, clearcoatRoughness: 0.1 }),
+    tomato: new PhysMat({ color: '#d8231c', roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.08 }),
+    tomatoSlice: new PhysMat({ map: TX.tomatoSliceTex(), roughness: 0.25, clearcoat: 0.8, clearcoatRoughness: 0.1 }),
     calyx: mat('#3f8f2a', { rough: 0.6, side: THREE.DoubleSide }),
     stem: mat('#5b7a2a', { rough: 0.7 }),
-    onionSkin: new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.55, sheen: 0.6, sheenColor: C('#ffe0c0') }),
-    onionRing: new THREE.MeshPhysicalMaterial({ color: '#f1e3f2', roughness: 0.3, clearcoat: 0.6, transmission: 0, sheen: 0.4, sheenColor: C('#c9a0d8') }),
-    onionRingOuter: new THREE.MeshPhysicalMaterial({ color: '#b56bb8', roughness: 0.3, clearcoat: 0.6 }),
+    onionSkin: new PhysMat({ vertexColors: true, roughness: 0.55, sheen: 0.6, sheenColor: C('#ffe0c0') }),
+    onionRing: new PhysMat({ color: '#f1e3f2', roughness: 0.3, clearcoat: 0.6, transmission: 0, sheen: 0.4, sheenColor: C('#c9a0d8') }),
+    onionRingOuter: new PhysMat({ color: '#b56bb8', roughness: 0.3, clearcoat: 0.6 }),
     root: mat('#e8d8b0', { rough: 0.9 }),
-    ham: new THREE.MeshPhysicalMaterial({ map: TX.hamTex(), roughness: 0.4, clearcoat: 0.5, side: THREE.DoubleSide }),
-    eggShell: new THREE.MeshPhysicalMaterial({ map: TX.eggshellTex(), roughness: 0.55, sheen: 0.3 }),
+    ham: new PhysMat({ map: TX.hamTex(), roughness: 0.4, clearcoat: 0.5, side: THREE.DoubleSide }),
+    eggShell: new PhysMat({ map: TX.eggshellTex(), roughness: 0.55, sheen: 0.3 }),
     eggInside: mat('#fff8ea', { rough: 0.5, side: THREE.DoubleSide }),
     carton: new THREE.MeshStandardMaterial({ map: TX.cartonTex(), roughness: 0.7, side: THREE.DoubleSide }),
     cartonIn: mat('#f0e8d8', { rough: 0.8, side: THREE.DoubleSide }),
     cupPaper: null,
     cupInner: mat('#f2eee6', { rough: 0.7, side: THREE.DoubleSide }),
-    lid: new THREE.MeshPhysicalMaterial({ color: '#f4f6f8', roughness: 0.25, transparent: true, opacity: 0.92, clearcoat: 0.6 }),
+    lid: new PhysMat({ color: '#f4f6f8', roughness: 0.25, transparent: true, opacity: 0.92, clearcoat: 0.6 }),
     straw: null,
-    ice: new THREE.MeshPhysicalMaterial({ color: '#eaf8ff', roughness: 0.05, transparent: true, opacity: 0.55, clearcoat: 1, depthWrite: false }),
-    drop: new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: 0, transparent: true, opacity: 0.45, clearcoat: 1, depthWrite: false }),
-    mug: new THREE.MeshPhysicalMaterial({ color: '#d93b30', roughness: 0.18, clearcoat: 1 }),
+    ice: new PhysMat({ color: '#eaf8ff', roughness: 0.05, transparent: true, opacity: 0.55, clearcoat: 1, depthWrite: false }),
+    drop: new PhysMat({ color: '#ffffff', roughness: 0, transparent: true, opacity: 0.45, clearcoat: 1, depthWrite: false }),
+    mug: new PhysMat({ color: '#d93b30', roughness: 0.18, clearcoat: 1 }),
     mugIn: mat('#fff7ee', { physical: true, rough: 0.2, clearcoat: 0.8 }),
-    coffee: new THREE.MeshPhysicalMaterial({ map: TX.coffeeTopTex(), roughness: 0.15, clearcoat: 1 }),
-    whip: new THREE.MeshPhysicalMaterial({ color: '#fffaf2', roughness: 0.6, sheen: 0.8, sheenColor: C('#ffffff') }),
-    cherry: new THREE.MeshPhysicalMaterial({ color: '#c3001e', roughness: 0.1, clearcoat: 1 }),
-    glassCup: new THREE.MeshPhysicalMaterial({ color: '#eaf6ff', roughness: 0.03, transparent: true, opacity: 0.28, clearcoat: 1, depthWrite: false, side: THREE.DoubleSide }),
-    ketchup: new THREE.MeshPhysicalMaterial({ color: '#c8100f', roughness: 0.15, clearcoat: 1 }),
-    mustard: new THREE.MeshPhysicalMaterial({ color: '#f2c300', roughness: 0.2, clearcoat: 1 }),
-    fries: new THREE.MeshPhysicalMaterial({ vertexColors: true, color: '#ffffff', roughness: 0.55, sheen: 0.4, sheenColor: C('#fff2b0') }),
+    coffee: new PhysMat({ map: TX.coffeeTopTex(), roughness: 0.15, clearcoat: 1 }),
+    whip: new PhysMat({ color: '#fffaf2', roughness: 0.6, sheen: 0.8, sheenColor: C('#ffffff') }),
+    cherry: new PhysMat({ color: '#c3001e', roughness: 0.1, clearcoat: 1 }),
+    glassCup: new PhysMat({ color: '#eaf6ff', roughness: 0.03, transparent: true, opacity: 0.28, clearcoat: 1, depthWrite: false, side: THREE.DoubleSide }),
+    ketchup: new PhysMat({ color: '#c8100f', roughness: 0.15, clearcoat: 1 }),
+    mustard: new PhysMat({ color: '#f2c300', roughness: 0.2, clearcoat: 1 }),
+    fries: new PhysMat({ vertexColors: true, color: '#ffffff', roughness: 0.55, sheen: 0.4, sheenColor: C('#fff2b0') }),
     cardboard: mat('#c79a62', { rough: 0.85 }),
     tape: mat('#e5c58a', { physical: true, rough: 0.3, clearcoat: 0.6 })
   };
   const sc = TX.makeCanvas(64, 256), sx = sc.getContext('2d');
   for (let i = 0; i < 16; i++) { sx.fillStyle = i % 2 ? '#ff3b3b' : '#ffffff'; sx.save(); sx.translate(0, i * 16); sx.transform(1, 0.25, 0, 1, 0, 0); sx.fillRect(-10, 0, 90, 16); sx.restore(); }
-  FM.straw = new THREE.MeshPhysicalMaterial({ map: TX.toTex(sc), roughness: 0.3, clearcoat: 0.6 });
+  FM.straw = new PhysMat({ map: TX.toTex(sc), roughness: 0.3, clearcoat: 0.6 });
   return FM;
 }
-export function setCupBrand(name) { const f = fm(); f.cupPaper = new THREE.MeshPhysicalMaterial({ map: TX.paperCupTex(name, '#ff4d3d'), roughness: 0.6, clearcoat: 0.2 }); }
+export function setCupBrand(name) { const f = fm(); f.cupPaper = new PhysMat({ map: TX.paperCupTex(name, '#ff4d3d'), roughness: 0.6, clearcoat: 0.2 }); }
 
 // ---------------- Geometry builders (cached) ----------------
 const BUN_R = 0.108;
@@ -314,7 +314,7 @@ function makeHam() {
 
 function makeBacon(item) {
   const root = new THREE.Group();
-  const m = new THREE.MeshPhysicalMaterial({ map: TX.baconTex(), roughness: 0.45, clearcoat: 0.5, color: '#ffffff', side: THREE.DoubleSide });
+  const m = new PhysMat({ map: TX.baconTex(), roughness: 0.45, clearcoat: 0.5, color: '#ffffff', side: THREE.DoubleSide });
   const strips = [];
   for (let i = 0; i < 2; i++) {
     const g = cachedGeo('bacon' + i, () => wavyStrip({ length: 0.22, width: 0.042, thickness: 0.005, amp: 0.006, freq: 2.5 + i * 0.5, seed: i + 1 }));
@@ -403,9 +403,9 @@ export function makeEggShellHalf() {
 
 function makeFriedEgg() {
   const root = new THREE.Group();
-  const whiteM = new THREE.MeshPhysicalMaterial({ color: '#f4f0e6', roughness: 0.35, clearcoat: 0.8, transparent: true, opacity: 0.6 });
+  const whiteM = new PhysMat({ color: '#f4f0e6', roughness: 0.35, clearcoat: 0.8, transparent: true, opacity: 0.6 });
   const edgeM = new THREE.MeshStandardMaterial({ color: '#b57a3c', roughness: 0.8, transparent: true, opacity: 0 });
-  const yolkM = new THREE.MeshPhysicalMaterial({ color: '#ffaa1c', roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.05 });
+  const yolkM = new PhysMat({ color: '#ffaa1c', roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.05 });
   const seed = 1 + Math.floor(Math.random() * 3);
   const wg = cachedGeo('eggwhite' + seed, () => blobDisc({ radius: 0.1, thickness: 0.012, seg: 56, rings: 6, roundness: 0.9, wobble: 0.16, wobbleFreq: 1.6, bump: 0.002, seed: seed * 7 }));
   const eg = cachedGeo('eggedge' + seed, () => blobDisc({ radius: 0.108, thickness: 0.006, seg: 56, rings: 3, roundness: 0.9, wobble: 0.2, wobbleFreq: 1.8, seed: seed * 7 }));
@@ -515,7 +515,7 @@ function makeCup(item) {
   mesh(P.outer, f.cupPaper, 0, 0, 0, { parent: root });
   mesh(P.inner, f.cupInner, 0, 0, 0, { parent: root, cast: false });
   mesh(P.rim, f.cupInner, 0, 0, 0, { parent: root, cast: false });
-  const liqM = new THREE.MeshPhysicalMaterial({ color: '#3a1a0c', roughness: 0.1, clearcoat: 1 });
+  const liqM = new PhysMat({ color: '#3a1a0c', roughness: 0.1, clearcoat: 1 });
   const foamM = new THREE.MeshStandardMaterial({ color: '#c79a6a', roughness: 0.6 });
   const liq = mesh(P.liquid, liqM, 0, 0.006, 0, { parent: root, cast: false });
   const foam = mesh(cachedGeo('foamDisc', () => new THREE.CircleGeometry(1, 28).rotateX(-Math.PI / 2)), foamM, 0, 0.01, 0, { parent: root, cast: false });
@@ -571,7 +571,7 @@ function makeShakeGlass(item) {
   const root = new THREE.Group();
   const glass = cachedGeo('shakeGlass', () => lathe([[0.0001, 0], [0.04, 0], [0.042, 0.008], [0.02, 0.02], [0.018, 0.05], [0.03, 0.06], [0.052, 0.21], [0.054, 0.215]], 36));
   mesh(glass, f.glassCup, 0, 0, 0, { parent: root, cast: false });
-  const shakeM = new THREE.MeshPhysicalMaterial({ color: '#fff1cf', roughness: 0.4, sheen: 0.5 });
+  const shakeM = new PhysMat({ color: '#fff1cf', roughness: 0.4, sheen: 0.5 });
   const body = mesh(cachedGeo('shakeBody', () => lathe([[0.0001, 0.058], [0.029, 0.058], [0.05, 0.205], [0.0001, 0.205]], 32)), shakeM, 0, 0, 0, { parent: root, cast: false });
   const whip = new THREE.Group(); root.add(whip);
   for (let i = 0; i < 4; i++) mesh(torus(0.04 - i * 0.009, 0.014 - i * 0.002, 10, 28), f.whip, 0, 0.21 + i * 0.014, 0, { parent: whip, rx: Math.PI / 2 });

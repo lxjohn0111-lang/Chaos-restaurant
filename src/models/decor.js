@@ -1,7 +1,7 @@
 // Dining room furniture, wall decor, purchasable decorations, mascots and the street outside.
 import * as THREE from 'three';
 import { rbox, cyl, sphere, torus, cone, mesh, cachedGeo, tubeAlong, lathe, capsule } from '../gfx/geom.js';
-import { mat, M } from '../gfx/materials.js';
+import { PhysMat, mat, M } from '../gfx/materials.js';
 import * as TX from '../gfx/textures.js';
 import { buildVisual } from './food.js';
 import { seeded, TAU } from '../core/util.js';
@@ -10,20 +10,20 @@ export const VINYL = { red: '#c8312b', teal: '#16a085', yellow: '#f2b705', purpl
 export const TABLETOPS = { wood: 'Walnut', marble: 'Marble', red: 'Cherry Formica', mint: 'Mint Formica', black: 'Midnight' };
 
 export function tableTopMaterial(style) {
-  if (style === 'wood') return new THREE.MeshPhysicalMaterial({ map: TX.woodTex('#7a4a25', 'tt'), roughness: 0.35, clearcoat: 0.6 });
+  if (style === 'wood') return new PhysMat({ map: TX.woodTex('#7a4a25', 'tt'), roughness: 0.35, clearcoat: 0.6 });
   if (style === 'marble') {
     const c = TX.makeCanvas(256, 256), x = c.getContext('2d');
     x.fillStyle = '#f4f2ee'; x.fillRect(0, 0, 256, 256);
     const r = seeded(4);
     for (let i = 0; i < 18; i++) { x.strokeStyle = `rgba(120,120,130,${0.1 + r() * 0.25})`; x.lineWidth = 0.5 + r() * 2; x.beginPath(); let px = r() * 256, py = r() * 256; x.moveTo(px, py); for (let k = 0; k < 8; k++) { px += (r() - 0.3) * 50; py += (r() - 0.5) * 40; x.lineTo(px, py); } x.stroke(); }
-    return new THREE.MeshPhysicalMaterial({ map: TX.toTex(c), roughness: 0.15, clearcoat: 1 });
+    return new PhysMat({ map: TX.toTex(c), roughness: 0.15, clearcoat: 1 });
   }
   const col = { red: '#d9433b', mint: '#8fe3c8', black: '#26262a' }[style] || '#d9433b';
   const c = TX.makeCanvas(128, 128), x = c.getContext('2d');
   x.fillStyle = col; x.fillRect(0, 0, 128, 128);
   const r = seeded(9);
   for (let i = 0; i < 200; i++) { x.fillStyle = `rgba(255,255,255,${r() * 0.25})`; x.fillRect(r() * 128, r() * 128, 2, 1); }
-  return new THREE.MeshPhysicalMaterial({ map: TX.toTex(c), roughness: 0.3, clearcoat: 0.8 });
+  return new PhysMat({ map: TX.toTex(c), roughness: 0.3, clearcoat: 0.8 });
 }
 
 export function diningTable(topMat) {
@@ -42,7 +42,7 @@ export function diningTable(topMat) {
   // salt & pepper
   for (const [i, c] of ['#ffffff', '#3a3a3a'].entries()) {
     const sp = new THREE.Group(); sp.position.set(0.12 + i * 0.06, 0.78, -0.24); g.add(sp);
-    mesh(cachedGeo('shaker', () => lathe([[0.0001, 0], [0.022, 0], [0.024, 0.01], [0.022, 0.06], [0.0001, 0.06]], 14)), new THREE.MeshPhysicalMaterial({ color: '#eef6fb', roughness: 0.05, transparent: true, opacity: 0.5, clearcoat: 1 }), 0, 0, 0, { parent: sp, cast: false });
+    mesh(cachedGeo('shaker', () => lathe([[0.0001, 0], [0.022, 0], [0.024, 0.01], [0.022, 0.06], [0.0001, 0.06]], 14)), new PhysMat({ color: '#eef6fb', roughness: 0.05, transparent: true, opacity: 0.5, clearcoat: 1 }), 0, 0, 0, { parent: sp, cast: false });
     mesh(cyl(0.019, 0.02, 0.04, 12), mat(c, { rough: 0.9 }), 0, 0.02, 0, { parent: sp, cast: false });
     mesh(cachedGeo('shakerTop', () => new THREE.SphereGeometry(0.023, 14, 8, 0, TAU, 0, Math.PI / 2)), M.chrome, 0, 0.06, 0, { parent: sp });
   }
@@ -59,7 +59,7 @@ export function diningTable(topMat) {
 
 export function vinylMaterial(color) {
   const vt = TX.vinylTex(color);
-  return new THREE.MeshPhysicalMaterial({ color: '#ffffff', map: vt.map, normalMap: vt.normalMap, roughness: 0.35, clearcoat: 0.8, clearcoatRoughness: 0.2 });
+  return new PhysMat({ color: '#ffffff', map: vt.map, normalMap: vt.normalMap, roughness: 0.35, clearcoat: 0.8, clearcoatRoughness: 0.2 });
 }
 export function setVinyl(m, color) { const vt = TX.vinylTex(color); m.map = vt.map; m.normalMap = vt.normalMap; m.needsUpdate = true; }
 export function setTableTop(m, style) { const n = tableTopMaterial(style); m.map = n.map; m.roughness = n.roughness; m.clearcoat = n.clearcoat; m.needsUpdate = true; }
@@ -77,7 +77,7 @@ export function diningChair(vm) {
 
 export function jukebox() {
   const g = new THREE.Group();
-  const wood = new THREE.MeshPhysicalMaterial({ map: TX.woodTex('#8a4b20', 'jb'), roughness: 0.3, clearcoat: 1 });
+  const wood = new PhysMat({ map: TX.woodTex('#8a4b20', 'jb'), roughness: 0.3, clearcoat: 1 });
   mesh(rbox(0.9, 1.1, 0.6, 0.05), wood, 0, 0.55, 0, { parent: g });
   // arched top
   const arch = new THREE.Shape(); arch.moveTo(-0.45, 0); arch.lineTo(0.45, 0); arch.absarc(0, 0, 0.45, 0, Math.PI, false);
@@ -161,7 +161,7 @@ export function framedPoster(kind, w = 0.6, h = 0.8) {
   const g = new THREE.Group();
   mesh(rbox(w + 0.06, h + 0.06, 0.04, 0.01), mat('#2b1d16', { physical: true, rough: 0.4, clearcoat: 0.6 }), 0, 0, 0, { parent: g });
   mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: TX.posterTex(kind), roughness: 0.6 }), 0, 0, 0.021, { parent: g, cast: false });
-  mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshPhysicalMaterial({ color: '#fff', transparent: true, opacity: 0.08, roughness: 0, clearcoat: 1, depthWrite: false }), 0, 0, 0.024, { parent: g, cast: false });
+  mesh(new THREE.PlaneGeometry(w, h), new PhysMat({ color: '#fff', transparent: true, opacity: 0.08, roughness: 0, clearcoat: 1, depthWrite: false }), 0, 0, 0.024, { parent: g, cast: false });
   return g;
 }
 
@@ -233,7 +233,7 @@ export function aquarium() {
   const g = new THREE.Group();
   mesh(rbox(1.0, 0.7, 0.4, 0.02), mat('#2b1d16', { physical: true, rough: 0.4, clearcoat: 0.6 }), 0, 0.35, 0, { parent: g });
   const tank = new THREE.Group(); tank.position.y = 0.7; g.add(tank);
-  mesh(rbox(1.0, 0.55, 0.4, 0.01), new THREE.MeshPhysicalMaterial({ color: '#7fd3ff', roughness: 0.05, transparent: true, opacity: 0.35, clearcoat: 1, depthWrite: false, emissive: '#1c7ed6', emissiveIntensity: 0.25 }), 0, 0.28, 0, { parent: tank, cast: false });
+  mesh(rbox(1.0, 0.55, 0.4, 0.01), new PhysMat({ color: '#7fd3ff', roughness: 0.05, transparent: true, opacity: 0.35, clearcoat: 1, depthWrite: false, emissive: '#1c7ed6', emissiveIntensity: 0.25 }), 0, 0.28, 0, { parent: tank, cast: false });
   mesh(rbox(0.98, 0.05, 0.38, 0.01), mat('#e9d8a6', { rough: 1 }), 0, 0.03, 0, { parent: tank, cast: false });
   for (let i = 0; i < 5; i++) mesh(cone(0.02, 0.2 + i * 0.03, 5), mat('#2f9e44', { rough: 0.5 }), -0.4 + i * 0.18, 0.15, -0.1 + (i % 2) * 0.15, { parent: tank, cast: false });
   mesh(rbox(0.15, 0.12, 0.1, 0.02), mat('#868e96'), 0.3, 0.1, 0.05, { parent: tank, cast: false });
@@ -312,7 +312,7 @@ export function stringLights(len = 6, sag = 0.3) {
 export function lavaLamp(color = '#ff6b6b') {
   const g = new THREE.Group();
   mesh(cachedGeo('lavaBase', () => lathe([[0.0001, 0], [0.08, 0], [0.05, 0.12], [0.04, 0.14]], 20)), mat('#c9a66b', { metal: 0.9, rough: 0.3 }), 0, 0, 0, { parent: g });
-  mesh(cachedGeo('lavaGlass', () => lathe([[0.04, 0.14], [0.065, 0.32], [0.035, 0.45]], 20)), new THREE.MeshPhysicalMaterial({ color, transparent: true, opacity: 0.5, roughness: 0.05, emissive: color, emissiveIntensity: 0.6, depthWrite: false }), 0, 0, 0, { parent: g, cast: false });
+  mesh(cachedGeo('lavaGlass', () => lathe([[0.04, 0.14], [0.065, 0.32], [0.035, 0.45]], 20)), new PhysMat({ color, transparent: true, opacity: 0.5, roughness: 0.05, emissive: color, emissiveIntensity: 0.6, depthWrite: false }), 0, 0, 0, { parent: g, cast: false });
   const blobs = [];
   for (let i = 0; i < 3; i++) blobs.push(mesh(sphere(0.022, 10, 8), mat(color, { emissive: color, ei: 2.5 }), 0, 0.2 + i * 0.08, 0, { parent: g, cast: false }));
   mesh(cachedGeo('lavaCap', () => lathe([[0.035, 0.45], [0.03, 0.5], [0.0001, 0.51]], 16)), mat('#c9a66b', { metal: 0.9, rough: 0.3 }), 0, 0, 0, { parent: g });
@@ -322,7 +322,7 @@ export function lavaLamp(color = '#ff6b6b') {
 
 export function mooseHead() {
   const g = new THREE.Group();
-  mesh(rbox(0.5, 0.6, 0.06, 0.03), new THREE.MeshPhysicalMaterial({ map: TX.woodTex('#6b3b1f', 'mh'), roughness: 0.4, clearcoat: 0.8 }), 0, 0, 0, { parent: g });
+  mesh(rbox(0.5, 0.6, 0.06, 0.03), new PhysMat({ map: TX.woodTex('#6b3b1f', 'mh'), roughness: 0.4, clearcoat: 0.8 }), 0, 0, 0, { parent: g });
   const fur = mat('#7a4a25', { physical: true, rough: 0.8, sheen: 1, sheenColor: '#c9a06a' });
   mesh(sphere(0.2, 16, 12), fur, 0, 0, 0.18, { parent: g, s: [0.9, 1, 1.1] });
   mesh(sphere(0.13, 14, 10), fur, 0, -0.12, 0.36, { parent: g, s: [0.9, 0.8, 1.3] });
@@ -353,7 +353,7 @@ export function giantDuck() {
 
 export function trophyShelf(count = 6) {
   const g = new THREE.Group();
-  const wood = new THREE.MeshPhysicalMaterial({ map: TX.woodTex('#7a4a25', 'ts'), roughness: 0.4, clearcoat: 0.6 });
+  const wood = new PhysMat({ map: TX.woodTex('#7a4a25', 'ts'), roughness: 0.4, clearcoat: 0.6 });
   for (let k = 0; k < 2; k++) mesh(rbox(1.2, 0.04, 0.25, 0.01), wood, 0, 0.4 + k * 0.45, 0, { parent: g });
   for (let i = 0; i < count; i++) {
     const t = new THREE.Group(); t.position.set(-0.45 + (i % 4) * 0.3, 0.42 + Math.floor(i / 4) * 0.45, 0); g.add(t);
@@ -377,7 +377,7 @@ export function fireplace() {
   const bm = new THREE.MeshStandardMaterial({ map: b.map, normalMap: b.normalMap, roughness: 0.85 });
   mesh(rbox(1.4, 1.2, 0.5, 0.02), bm, 0, 0.6, 0, { parent: g });
   mesh(rbox(0.8, 0.6, 0.3, 0.02), mat('#1a1210', { rough: 1 }), 0, 0.4, 0.12, { parent: g });
-  mesh(rbox(1.6, 0.08, 0.6, 0.02), new THREE.MeshPhysicalMaterial({ map: TX.woodTex('#5a3417', 'fp'), roughness: 0.4, clearcoat: 0.6 }), 0, 1.24, 0.03, { parent: g });
+  mesh(rbox(1.6, 0.08, 0.6, 0.02), new PhysMat({ map: TX.woodTex('#5a3417', 'fp'), roughness: 0.4, clearcoat: 0.6 }), 0, 1.24, 0.03, { parent: g });
   for (let i = 0; i < 3; i++) mesh(cyl(0.05, 0.05, 0.5, 10), mat('#6b3b1f', { rough: 0.9 }), 0, 0.15 + i * 0.05, 0.15 + (i % 2) * 0.05, { parent: g, rz: Math.PI / 2, ry: (i - 1) * 0.3 });
   const glow = mesh(sphere(0.15, 12, 8), mat('#ff7a1a', { emissive: '#ff5a10', ei: 4 }), 0, 0.25, 0.15, { parent: g, s: [1.6, 0.6, 0.6], cast: false });
   g.userData.firePos = new THREE.Vector3(0, 0.3, 0.2);
@@ -526,7 +526,7 @@ export function hydrant() {
 
 export function parkedCar(color = '#4dabf7') {
   const g = new THREE.Group();
-  const paint = new THREE.MeshPhysicalMaterial({ color, roughness: 0.25, metalness: 0.4, clearcoat: 1, clearcoatRoughness: 0.05 });
+  const paint = new PhysMat({ color, roughness: 0.25, metalness: 0.4, clearcoat: 1, clearcoatRoughness: 0.05 });
   mesh(rbox(1.9, 0.6, 4.2, 0.25), paint, 0, 0.62, 0, { parent: g });
   mesh(rbox(1.7, 0.55, 2.2, 0.25), paint, 0, 1.15, -0.2, { parent: g });
   mesh(rbox(1.72, 0.42, 2.0, 0.2), M.glassDark, 0, 1.17, -0.2, { parent: g, cast: false });
@@ -565,7 +565,7 @@ export function ufo() {
   const g = new THREE.Group();
   const hull = mat('#c0c6d0', { metal: 0.9, rough: 0.25 });
   mesh(sphere(1.6, 32, 12), hull, 0, 0, 0, { parent: g, s: [1, 0.22, 1] });
-  mesh(sphere(0.75, 24, 16), new THREE.MeshPhysicalMaterial({ color: '#9fffd1', roughness: 0, transparent: true, opacity: 0.45, clearcoat: 1, emissive: '#40ffa0', emissiveIntensity: 0.4 }), 0, 0.25, 0, { parent: g, s: [1, 0.7, 1] });
+  mesh(sphere(0.75, 24, 16), new PhysMat({ color: '#9fffd1', roughness: 0, transparent: true, opacity: 0.45, clearcoat: 1, emissive: '#40ffa0', emissiveIntensity: 0.4 }), 0, 0.25, 0, { parent: g, s: [1, 0.7, 1] });
   const lights = [];
   for (let i = 0; i < 12; i++) { const a = i / 12 * TAU; lights.push(mesh(sphere(0.09, 8, 6), mat('#ff4fa8', { emissive: '#ff4fa8', ei: 3 }), Math.cos(a) * 1.45, -0.05, Math.sin(a) * 1.45, { parent: g, cast: false })); }
   const beam = mesh(new THREE.CylinderGeometry(0.4, 1.6, 6, 24, 1, true), new THREE.MeshBasicMaterial({ color: '#a8ffcf', transparent: true, opacity: 0.18, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }), 0, -3.1, 0, { parent: g, cast: false });

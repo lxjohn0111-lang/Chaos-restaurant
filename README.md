@@ -28,6 +28,21 @@ Everything is procedural: every model, texture, sound effect and music track is 
 | Recipe book | Hold `Tab` |
 | Pause / menus | `Esc` |
 
+### Phones and tablets
+
+Touch controls switch on automatically on touch devices (or the moment you touch the screen).
+
+| Action | Touch |
+| --- | --- |
+| Move | Drag anywhere on the **left side** (a floating joystick appears under your thumb) |
+| Look | Drag on the **right side** |
+| Interact | **Tap** the thing you want to use (it doesn't have to be in the middle of the screen), or the **✋ USE** button |
+| Hold actions (pour, spray, mop, chop) | **Long-press** the thing, or hold **✋ USE** (you can keep dragging to aim while holding) |
+| Throw / Jump / Run | **🎯**, **⤒** and **🏃** buttons (run is a toggle) |
+| Pause / Recipe book | **⏸** / **📖** buttons |
+
+The HUD, dialogs and menus scale down on small screens, and every menu scrolls with a finger. Landscape is best; in portrait a hint suggests turning the phone sideways.
+
 ## Running locally
 
 ```bash
@@ -44,13 +59,13 @@ Without the CrazyGames SDK (for example on localhost or with an ad blocker) the 
 1. `npm run build`
 2. Zip the **contents** of `dist/` (`index.html` must be at the root of the zip).
 3. Upload in the CrazyGames developer portal as an HTML5 game.
-4. Recommended settings: **desktop only** (keyboard + mouse, pointer lock); orientation landscape.
+4. Recommended settings: **desktop + mobile**, orientation **landscape**.
 
 ### SDK integration (`src/core/sdk.js`)
 
 | SDK call | When |
 | --- | --- |
-| `SDK.init()` | At boot, before anything else (with a 6 s timeout fallback) |
+| `SDK.init()` | At boot, before anything else (with a 4 s timeout fallback) |
 | `game.loadingStart()` / `loadingStop()` | Around procedural world generation and shader compilation |
 | `game.gameplayStart()` / `gameplayStop()` | Whenever the player enters or leaves active play (pause, menus, end of day, customisation, game over) |
 | `game.happytime()` | Level-ups, completed daily goals, surviving a day |
@@ -60,6 +75,14 @@ Without the CrazyGames SDK (for example on localhost or with an ad blocker) the 
 | `data.getItem` / `setItem` | Cloud-synced saves (mirrored to `localStorage`) |
 
 Audio is muted and the `AudioContext` suspended while an ad plays. The game loop pauses during midgame ads. No `alert`/`confirm`, no external links, and keys like Space and arrows don't scroll the page.
+
+## Loading speed and mobile performance
+
+- **Small download:** one ~300 KB (gzipped) script, a CSS file and three web fonts. All models, textures, sounds and music are generated on the device, so there are no assets to download.
+- **The loading screen paints instantly:** it's plain HTML/CSS in `index.html`, ahead of the SDK script and the game bundle.
+- **No first-frame freeze:** every shader (the restaurant, every food and tool, customers and critters) is compiled during the loading bar, in small chunks (or in parallel with `KHR_parallel_shader_compile` where the GPU supports it). Nothing compiles mid-shift.
+- **"Lite" rendering on phones and weak GPUs** (the `low` quality preset, picked automatically on touch devices): no clearcoat or sheen (physical materials become standard ones, so there are fewer and cheaper shaders), smaller procedural textures without normal maps, no shadows, no bloom, no MSAA, pixel ratio capped at 1, one pedestrian outside instead of two.
+- **Adaptive quality:** after a few seconds of play the game measures the frame rate. It steps down from high to medium to low, and on low it drops the render resolution once more if the device is still struggling.
 
 ## Project structure
 

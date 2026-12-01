@@ -1,7 +1,7 @@
 // Detailed kitchen equipment. Each builder returns a Group; animated sub-parts are exposed in group.userData.
 import * as THREE from 'three';
 import { rbox, cyl, sphere, torus, cone, mesh, cachedGeo, tubeAlong, lathe, bakeLocal, noBake } from '../gfx/geom.js';
-import { mat, M } from '../gfx/materials.js';
+import { PhysMat, mat, M } from '../gfx/materials.js';
 import * as TX from '../gfx/textures.js';
 import { buildVisual, FLAVORS, makeEggShellHalf } from './food.js';
 import { seeded } from '../core/util.js';
@@ -162,7 +162,7 @@ export function fryer(w = 1.4, d = 0.8) {
     const x = s * w / 4;
     // vat well
     mesh(rbox(w / 2 - 0.12, 0.02, d - 0.22, 0.01), M.steelDark, x, COUNTER_H + 0.005, 0.0, { parent: g });
-    const oilM = new THREE.MeshPhysicalMaterial({ color: '#d99a1e', roughness: 0.05, clearcoat: 1, emissive: '#5a3000', emissiveIntensity: 0.3 });
+    const oilM = new PhysMat({ color: '#d99a1e', roughness: 0.05, clearcoat: 1, emissive: '#5a3000', emissiveIntensity: 0.3 });
     const oil = mesh(rbox(w / 2 - 0.16, 0.01, d - 0.26, 0.004), oilM, x, COUNTER_H + 0.012, 0.0, { parent: g, cast: false });
     // basket
     const basket = new THREE.Group(); basket.position.set(x, COUNTER_H + 0.05, 0.0); g.add(basket);
@@ -213,7 +213,7 @@ export function sodaFountain() {
     mesh(cyl(0.024, 0.024, 0.02, 12), M.chrome, x, 0.31, 0.06, { parent: body });
     const lever = noBake(new THREE.Group()); lever.position.set(x, 0.3, 0.1); body.add(lever);
     mesh(rbox(0.05, 0.14, 0.015, 0.006), mat('#f4f2ec', { physical: true, rough: 0.3, clearcoat: 1 }), 0, -0.07, 0, { parent: lever });
-    const stream = mesh(cyl(0.007, 0.007, 0.22, 8), new THREE.MeshPhysicalMaterial({ color: fl.color, roughness: 0.05, transparent: true, opacity: 0.85, clearcoat: 1 }), x, 0.14, 0.07, { parent: body, cast: false });
+    const stream = mesh(cyl(0.007, 0.007, 0.22, 8), new PhysMat({ color: fl.color, roughness: 0.05, transparent: true, opacity: 0.85, clearcoat: 1 }), x, 0.14, 0.07, { parent: body, cast: false });
     stream.visible = false; noBake(stream);
     nozzles.push({ flavor: f, x, lever, stream, cupPos: new THREE.Vector3(x, COUNTER_H + 0.04, 0.07) });
   });
@@ -266,7 +266,7 @@ export function blender() {
     buttons.push({ flavor: f, mesh: mesh(cyl(0.018, 0.018, 0.015, 12), mat(c, { physical: true, rough: 0.2, clearcoat: 1 }), -0.06 + i * 0.06, 0.08, 0.102, { parent: b, rx: Math.PI / 2 }) });
   });
   const jar = noBake(new THREE.Group()); jar.position.y = 0.14; b.add(jar);
-  mesh(cachedGeo('jar', () => lathe([[0.06, 0], [0.065, 0.02], [0.08, 0.22], [0.082, 0.23]], 24)), new THREE.MeshPhysicalMaterial({ color: '#eaf6ff', roughness: 0.03, transparent: true, opacity: 0.3, clearcoat: 1, side: THREE.DoubleSide, depthWrite: false }), 0, 0, 0, { parent: jar, cast: false });
+  mesh(cachedGeo('jar', () => lathe([[0.06, 0], [0.065, 0.02], [0.08, 0.22], [0.082, 0.23]], 24)), new PhysMat({ color: '#eaf6ff', roughness: 0.03, transparent: true, opacity: 0.3, clearcoat: 1, side: THREE.DoubleSide, depthWrite: false }), 0, 0, 0, { parent: jar, cast: false });
   mesh(cyl(0.085, 0.085, 0.03, 24), mat('#212529', { rough: 0.5 }), 0, 0.245, 0, { parent: jar });
   const blend = mesh(cyl(0.07, 0.06, 0.1, 20), mat('#fff1cf', { rough: 0.5 }), 0, 0.06, 0, { parent: jar, cast: false });
   blend.visible = false;
@@ -374,7 +374,7 @@ export function shelfUnit(w = 1.2, h = 2.0) {
       const t = rnd();
       if (t < 0.4) { const c = ['#c92a2a', '#2b8a3e', '#e67700', '#1971c2'][Math.floor(rnd() * 4)]; mesh(cyl(0.045, 0.045, 0.12, 14), mat(c, { physical: true, rough: 0.3, metal: 0.3, clearcoat: 0.6 }), x, y + 0.07, (rnd() - 0.5) * 0.2, { parent: g }); x += 0.1; }
       else if (t < 0.7) { mesh(rbox(0.14, 0.2 + rnd() * 0.1, 0.12, 0.01), mat(['#ffd43b', '#f8f9fa', '#e8590c', '#7048e8'][Math.floor(rnd() * 4)], { rough: 0.7 }), x + 0.04, y + 0.12, 0, { parent: g }); x += 0.17; }
-      else { mesh(cachedGeo('jar2', () => lathe([[0.0001, 0], [0.05, 0], [0.055, 0.02], [0.055, 0.14], [0.04, 0.16], [0.04, 0.18], [0.0001, 0.18]], 18)), new THREE.MeshPhysicalMaterial({ color: ['#c3fae8', '#fff3bf', '#ffe3e3'][Math.floor(rnd() * 3)], roughness: 0.05, transparent: true, opacity: 0.55, clearcoat: 1 }), x + 0.02, y + 0.01, 0, { parent: g }); mesh(cyl(0.042, 0.042, 0.02, 14), mat('#c92a2a'), x + 0.02, y + 0.2, 0, { parent: g }); x += 0.13; }
+      else { mesh(cachedGeo('jar2', () => lathe([[0.0001, 0], [0.05, 0], [0.055, 0.02], [0.055, 0.14], [0.04, 0.16], [0.04, 0.18], [0.0001, 0.18]], 18)), new PhysMat({ color: ['#c3fae8', '#fff3bf', '#ffe3e3'][Math.floor(rnd() * 3)], roughness: 0.05, transparent: true, opacity: 0.55, clearcoat: 1 }), x + 0.02, y + 0.01, 0, { parent: g }); mesh(cyl(0.042, 0.042, 0.02, 14), mat('#c92a2a'), x + 0.02, y + 0.2, 0, { parent: g }); x += 0.13; }
     }
   }
   return g;
