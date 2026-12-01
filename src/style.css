@@ -308,7 +308,7 @@ body.touch[data-state="playing"] #touch { display: block; }
 .tbtn small { font-family: var(--head); font-size: 11px; margin-top: 2px; }
 .tbtn.pressed { transform: translateY(4px); box-shadow: 0 1px 0 var(--ink); background: var(--mustard); }
 .tbtn.use { width: 96px; height: 96px; right: calc(22px + env(safe-area-inset-right, 0px)); bottom: calc(22px + env(safe-area-inset-bottom, 0px)); background: rgba(255,201,60,.95); font-size: 36px; }
-.tbtn.throw { width: 66px; height: 66px; right: calc(130px + env(safe-area-inset-right, 0px)); bottom: calc(18px + env(safe-area-inset-bottom, 0px)); font-size: 24px; }
+.tbtn.throw { width: 60px; height: 60px; right: calc(150px + env(safe-area-inset-right, 0px)); bottom: calc(30px + env(safe-area-inset-bottom, 0px)); font-size: 22px; }
 .tbtn.jump { width: 56px; height: 56px; right: calc(42px + env(safe-area-inset-right, 0px)); bottom: calc(132px + env(safe-area-inset-bottom, 0px)); font-size: 24px; }
 .tbtn.run { width: 58px; height: 58px; left: calc(20px + env(safe-area-inset-left, 0px)); bottom: calc(22px + env(safe-area-inset-bottom, 0px)); font-size: 26px; }
 .tbtn.run.active { background: var(--green); }

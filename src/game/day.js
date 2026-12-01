@@ -156,9 +156,10 @@ export const day = {
     R.cash += total;
     R.earnedTotal = (R.earnedTotal || 0) + total;
     this.today.revenue += pay; this.today.tips += tip; this.today.earned += total; this.today.served++;
-    G.prog.stat('served', 1);
-    G.prog.stat('earned', Math.round(total));
-    G.prog.stat('tips', Math.round(tip));
+    // today.served/earned/tips were updated just above, so only bump the lifetime stats here
+    G.prog.stat('served', 1, false);
+    G.prog.stat('earned', Math.round(total), false);
+    G.prog.stat('tips', Math.round(tip), false);
     G.prog.setMax('maxCash', Math.round(R.cash));
     G.save.data.meta.totalEarned += total;
     const repGain = avgQ >= 0.85 ? 2.2 + patience * 1.5 : avgQ >= 0.5 ? 0.8 : -1.5;

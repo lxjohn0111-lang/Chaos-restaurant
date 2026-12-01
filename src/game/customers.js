@@ -156,7 +156,10 @@ export class Customer {
     return false;
   }
 
-  serve(dish) {
+  // can this customer be served "hands-free" (dish landed on their table / thrown at them)?
+  autoServable() { return this.state === 'waitFood' && !(this.special && (this.special.interact || this.special.prompt)); }
+
+  serve(dish, how = null) {
     const r = this.matchDish(dish);
     if (!r.o) {
       this.say(r.m.reason, 'angry');
@@ -166,8 +169,9 @@ export class Customer {
       G.events.emit('wrongServe', { c: this });
       return false;
     }
-    G.player.release();
+    if (G.player.held === dish) G.player.release(); // (a thrown / dropped dish is no longer in hand)
     detach(dish);
+    dish.vel.set(0, 0, 0); dish.spin.set(0, 0, 0); dish.asleep = true; dish.thrown = false;
     dish.state = 'served';
     dish.setHitbox(false);
     r.o.done = true;
@@ -182,12 +186,15 @@ export class Customer {
     dish.group.scale.setScalar(dish.def.hold ? 1 : 1);
     const from = dish.group.position.clone();
     tween(0.3, (k) => { dish.group.position.lerpVectors(from, target, k); dish.group.position.y += Math.sin(k * Math.PI) * 0.15; }, () => G.audio.play('place', { pos: target }), ease.outCubic);
+    if (how === 'catch') { G.ui.popupWorld(this.npc.headWorld(tv).clone(), 'NICE CATCH! 🙌', 'gold'); G.prog.addXP(3); }
+    else if (how === 'table') G.ui.popupWorld(target.clone().setY(target.y + 0.3), 'SERVED! 🍽️', 'ok');
     const happy = r.m.quality >= 0.85;
     this.npc.mood = happy ? 'happy' : 'neutral'; this.moodT = 1.5;
     if (happy) this.npc.emote('heart');
     G.ui.updateTicket(this);
-    G.events.emit('served', { c: this, item: r.o, match: r.m, dish });
-    G.prog.recordServe(r.o.kind);
+    // side effects (stats, event hooks) must never leave the customer stuck "waiting" for food they already got
+    try { G.events.emit('served', { c: this, item: r.o, match: r.m, dish }); } catch (e) { console.error('[serve] event hook failed', e); }
+    try { G.prog.recordServe(r.o.kind); } catch (e) { console.error('[serve] stats failed', e); }
     if (this.order.every((o) => o.done)) this.startEating();
     else this.say(pick(['Ooh! And the rest?', 'Yum! Where\'s the rest?', 'One down!']), 'happy', 1.8);
     return true;
@@ -259,6 +266,8 @@ export class Customer {
 
   onHit(item, vel) {
     if (this.special && this.special.onHit) { const r = this.special.onHit(this, item, vel); if (r !== undefined) return; }
+    // a thrown dish that's exactly what they ordered gets caught instead of bonking them
+    if (!item.npcThrown && this.autoServable() && this.matchDish(item).o) { this.serve(item, 'catch'); return; }
     this.npc.ragdoll(vel.clone().multiplyScalar(0.35).add(new THREE.Vector3(0, 2.2, 0)), 2);
     G.audio.play('bonk', { pos: this.pos });
     this.say(pick(LINES.bonk), 'angry', 1.6);
@@ -394,6 +403,17 @@ export class CustomerManager {
     this.all = this.all.filter((c) => !c.dead);
     for (const e of this.extras) e.update && e.update(dt);
     this.extras = this.extras.filter((e) => !e.dead);
+  }
+  // a dish came to rest on a table: if the customer sitting there ordered it, serve it
+  tableServe(it) {
+    const p = it.group.position;
+    if (p.y < 0.55 || p.y > 1.1) return false;
+    for (const t of G.world.tables) {
+      const c = t.occupant;
+      if (!c || !c.autoServable() || Math.hypot(p.x - t.x, p.z - t.z) > 0.62) continue;
+      if (c.matchDish(it).o) return c.serve(it, 'table');
+    }
+    return false;
   }
   waitingCount() { return this.all.filter((c) => c.state === 'wantOrder' || c.state === 'waitFood').length; }
   clearAll() { for (const c of [...this.all]) c.despawnNow(); this.all = []; for (const e of this.extras) e.dispose && e.dispose(); this.extras = []; }

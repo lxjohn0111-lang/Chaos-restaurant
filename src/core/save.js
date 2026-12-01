@@ -22,7 +22,7 @@ export function defaultSave() {
     meta: {
       xp: 0, level: 1, spatulas: 0, bestDay: 0, runs: 0,
       totalServed: 0, totalEarned: 0, totalFires: 0, totalCritters: 0, totalMesses: 0,
-      perfectCooks: 0, served: {}, discovered: {}, achievements: {},
+      perfectCooks: 0, served: 0, servedKinds: {}, discovered: {}, achievements: {},
       loginStreak: 0, lastLogin: '', lastDayPlayed: 0, thrown: 0, slips: 0, ragdolls: 0
     },
     run: null,              // {day, cash, rep, upgrades:{}, secondChanceUsed}
@@ -43,6 +43,18 @@ function merge(def, obj) {
   return def;
 }
 
+// Older builds used meta.served both as a per-dish dictionary AND as the customers-served
+// counter, which turned it into the string "[object Object]111..." and broke serving.
+// Repair it: count the appended 1s, move any dictionary over to servedKinds.
+function repairMeta(m) {
+  if (!m) return;
+  const s = m.served;
+  if (typeof s === 'number' && isFinite(s)) return;
+  if (s && typeof s === 'object') { m.servedKinds = Object.assign({}, s, m.servedKinds || {}); m.served = 0; return; }
+  if (typeof s === 'string') { const mm = s.match(/^\[object Object\](1*)$/); m.served = mm ? mm[1].length : (parseInt(s, 10) || 0); return; }
+  m.served = 0;
+}
+
 export const save = {
   data: defaultSave(),
   _t: null,
@@ -50,6 +62,7 @@ export const save = {
     try {
       const raw = sdk.getItem(KEY);
       if (raw) this.data = merge(defaultSave(), JSON.parse(raw));
+      repairMeta(this.data.meta);
     } catch (e) { console.warn('save load failed', e); this.data = defaultSave(); }
     return this.data;
   },

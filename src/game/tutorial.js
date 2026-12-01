@@ -144,11 +144,23 @@ export const tutorial = {
     // step completion
     if (s) {
       const done = s.wait ? this.stepT > s.wait : s.check();
-      if (done && this.stepT > 0.6) { G.audio.play('stinger_good'); this.go(this.step + 1); }
+      if (done && this.stepT > 0.6) {
+        G.audio.play('stinger_good');
+        // skip straight past steps the player already did out of order (but never past a scripted step)
+        const all = this.steps();
+        let j = this.step + 1;
+        while (j < all.length && all[j].check && !all[j].wait && !all[j].enter && all[j].check()) j++;
+        this.go(j);
+      }
     }
   },
   onInteract() {},
-  onEvent() {},
+  onEvent(name, d) {
+    // served the cola before the burger: tell the player it counted
+    if (name === 'served' && d && d.c === this.kevin && d.item && d.item.kind === 'soda' && !this.kevin.order[0].done) {
+      G.ui.toast('👻 <b>Cola first? Bold.</b> It counts! Now the burger.', 'good', 3);
+    }
+  },
   skip() {
     this.finish(true);
   },

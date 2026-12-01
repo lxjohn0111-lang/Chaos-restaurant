@@ -16,11 +16,12 @@ async function hold(page, ms) {
     const v = page.viewportSize(); const cdp = await page.context().newCDPSession(page);
     const pt = [{ x: Math.round(v.width / 2), y: Math.round(v.height / 2), id: 7 }];
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pt });
-    await page.waitForTimeout(ms);
+    await page.waitForTimeout(ms); await frames(page, Math.ceil(ms / 50));
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await page.waitForTimeout(400); return;
   }
-  await page.mouse.down(); await page.waitForTimeout(ms); await page.mouse.up(); await page.waitForTimeout(400);
+  // slow software rendering caps game time per frame, so hold for enough FRAMES too
+  await page.mouse.down(); await page.waitForTimeout(ms); await frames(page, Math.ceil(ms / 50)); await page.mouse.up(); await page.waitForTimeout(400);
 }
 const frames = (page, n = 2) => page.evaluate((k) => new Promise((r) => { const f = () => (--k <= 0 ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); }), n);
 async function at(page, ev, gx, gz, tx, ty, tz) { await ev(([a, b, c, d, e]) => { __T.go(a, b); __T.aim(c, d, e); }, [gx, gz, tx, ty, tz]); await page.waitForTimeout(300); await frames(page, 2); }
@@ -367,4 +368,67 @@ module.exports.newprogs = async (page, shot, ev) => {
 module.exports.fps = async (page, shot, ev) => {
   await page.waitForTimeout(2000);
   console.log(await ev(() => new Promise((res) => { let n = 0; const t0 = performance.now(); const f = () => { n++; if (performance.now() - t0 < 4000) requestAnimationFrame(f); else res({ fps: (n / 4).toFixed(1), q: __G.quality, lite: __G.lite, pr: __G.renderer.getPixelRatio(), w: __G.renderer.domElement.width, h: __G.renderer.domElement.height, calls: __G.renderer.info.render.calls, autoQ: __G.autoQuality }); }; requestAnimationFrame(f); })));
+};
+// Logic-level tutorial runs with different serve styles; reports where the tutorial gets stuck.
+module.exports.tutfuzz = async (page, shot, ev) => {
+  await ev(helpers);
+  await ev(() => {
+    const G = __G;
+    window.__F = {
+      step() { return G.tutorial.step; },
+      act(gx, gz, tx, ty, tz) {
+        __T.go(gx, gz); __T.aim(tx, ty, tz);
+        G.simStep(2, 0.02); G.camera.updateMatrixWorld();
+        const h = G.player.pick(0, 0);
+        if (!h) return 'NOHIT';
+        const txt = (h.prompt.text || '').replace(/<[^>]+>/g, '');
+        if (!h.prompt.info) G.player.doInteract(h);
+        G.simStep(3, 0.02);
+        return txt;
+      },
+      pos(fn) { const v = fn(); return [v.x, v.y, v.z]; },
+      // build a complete cheeseburger with lettuce on the island and return the plate
+      burger() {
+        const S = G.stations;
+        const it = G.items;
+        const plate = it.spawn('plate'); S.list.find((s) => s.kind === 'plate');
+        const surf = G.world.islandSurface; const sl = surf.slots.find((x) => !x.item);
+        it.placeInSlot(plate, surf, sl);
+        const add = (type, data) => { const f = it.spawn(type, data); G.player.held = null; G.player.take(f); const pp = plate.group.position; G.player.doInteract({ ia: plate, ctx: { held: f, point: pp.clone(), dist: 1 } }); };
+        add('bun'); add('patty', { cookA: 1, cookB: 1 }); add('cheese'); add('lettuce_chopped');
+        return plate;
+      },
+      cola() { const c = G.items.spawn('cup', { flavor: 'cola', fill: 0.92 }); return c; },
+      hold(item) { if (G.player.held) G.player.release(); G.player.take(item); },
+      kevin() { const K = G.tutorial.kevin; return { st: K.state, done: K.order && K.order.map((o) => o.done), step: G.tutorial.step, obj: document.querySelector('#dialog .dobj') && document.querySelector('#dialog .dobj').innerText }; }
+    };
+  });
+  const K = await ev(() => { const k = __G.tutorial.kevin; return [k.pos.x, k.pos.y, k.pos.z, __G.tutorial.kevin.table.x, __G.tutorial.kevin.table.z]; });
+  console.log('kevin at', K);
+  await ev(() => { __G.player.lookAccum = 2000; __G.simStep(20, 0.05); });
+  console.log('take order:', await ev(([x, z]) => __F.act(x, z + 1.1, x, 1.2, z), [K[0], K[2]]), JSON.stringify(await ev(() => __F.kevin())));
+  const mode = process.env.MODE || 'kevin';
+  await ev(() => __G.simStep(20, 0.05));
+  if (mode === 'colafirst') {
+    await ev(() => __F.hold(__F.cola()));
+    console.log('serve cola:', await ev(([x, z]) => __F.act(x, z + 1.1, x, 1.2, z), [K[0], K[2]]), JSON.stringify(await ev(() => { __G.simStep(30, 0.05); return __F.kevin(); })));
+  }
+  await ev(() => { const p = __F.burger(); __F.hold(p); __G.simStep(30, 0.05); });
+  console.log('holding', JSON.stringify(await ev(() => [__T.st(), __F.kevin()])));
+  let r;
+  if (mode === 'kevin' || mode === 'colafirst') r = await ev(([x, z]) => __F.act(x, z + 1.1, x, 1.2, z), [K[0], K[2]]);
+  else if (mode === 'table') r = await ev(([x, z, tx, tz]) => __F.act(tx, tz + 1.4, tx, 0.78, tz), K.slice(0, 3).concat(K.slice(3)).filter((_, i) => i !== 1));
+  else if (mode === 'far') r = await ev(([x, z]) => __F.act(x + 0.3, z + 2.4, x, 1.1, z), [K[0], K[2]]);
+  else if (mode === 'throw') r = await ev(([x, z]) => { __T.go(x, z + 2.2); __T.aim(x, 1.0, z); __G.simStep(2, 0.02); __G.player.throwHeld(1); __G.simStep(60, 0.02); return 'thrown'; }, [K[0], K[2]]);
+  else if (mode === 'drop') r = await ev(([x, z, tx, tz]) => { __T.go(tx, tz + 0.9); __T.aim(tx, 0.8, tz); __G.simStep(2, 0.02); __G.player.throwHeld(0.25); __G.simStep(80, 0.02); return 'dropped'; }, [K[0], K[2], K[3], K[4]]);
+  console.log('serve burger (' + mode + '):', r);
+  await ev(() => __G.simStep(40, 0.05));
+  console.log('after', JSON.stringify(await ev(() => [__T.st(), __F.kevin()])));
+  console.log('kevin prompt now:', await ev(([x, z]) => { __T.go(x, z + 1.1); __T.aim(x, 1.2, z); __G.simStep(2, 0.02); __G.camera.updateMatrixWorld(); const h = __G.player.pick(0, 0); return h && h.prompt.text.replace(/<[^>]+>/g, ''); }, [K[0], K[2]]));
+};
+module.exports.savecheck = async (page, shot, ev) => {
+  console.log('meta.served after load:', JSON.stringify(await ev(() => [__G.save.data.meta.served, __G.save.data.meta.servedKinds])));
+  await module.exports.tutorial2(page, shot, ev);
+  console.log('meta after tutorial:', JSON.stringify(await ev(() => [__G.save.data.meta.served, __G.save.data.meta.servedKinds, __G.day.today.served, Object.keys(__G.save.data.meta.achievements)])));
+  console.log('errors:', JSON.stringify(await ev(() => window.__errs.slice(0, 5))));
 };

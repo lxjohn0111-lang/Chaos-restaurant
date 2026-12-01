@@ -23,8 +23,8 @@ Everything is procedural: every model, texture, sound effect and music track is 
 | Look | Mouse |
 | Interact (pick up, place, cook, serve, take order) | **Left click** or `E` |
 | Hold actions (pour soda, spray extinguisher, mop, fast chop) | **Hold left click** |
-| Throw held item | **Right click** or `Q` (food can bonk customers, and critters can be hit) |
-| Drop held item | `F` |
+| Throw held item | **Right click** or `Q` (a customer catches a dish they ordered; anything else bonks them, and critters can be hit) |
+| Drop held item | `F` (a dish dropped onto the table of the customer who ordered it counts as served) |
 | Recipe book | Hold `Tab` |
 | Pause / menus | `Esc` |
 

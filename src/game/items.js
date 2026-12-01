@@ -344,6 +344,7 @@ export class ItemManager {
           if (hit && hit !== it.lastHit) {
             it.lastHit = hit;
             hit.onHit && hit.onHit(it, it.vel.clone());
+            if (it.state !== 'world') continue; // caught / served
             it.vel.multiplyScalar(-0.3);
           }
         }
@@ -368,7 +369,11 @@ export class ItemManager {
             it.spin.multiplyScalar(Math.pow(0.01, dt));
             // settle upright
             it.group.rotation.x *= Math.pow(0.002, dt); it.group.rotation.z *= Math.pow(0.002, dt);
-            if (it.vel.lengthSq() < 0.01 && it.spin.lengthSq() < 0.05) { it.asleep = true; it.group.rotation.x = 0; it.group.rotation.z = 0; it.thrown = false; }
+            if (it.vel.lengthSq() < 0.01 && it.spin.lengthSq() < 0.05) {
+              it.asleep = true; it.group.rotation.x = 0; it.group.rotation.z = 0; it.thrown = false;
+              // landed on a customer's table? if it's their order, that counts as serving it
+              if (G.customers.tableServe(it)) continue;
+            }
           }
         }
       }

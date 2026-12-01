@@ -128,10 +128,11 @@ export const prog = {
   addSpatulas(n, why = '') { this.m.spatulas += n; G.ui && G.ui.updateSpatulas(n, why); G.save.soon(); },
 
   // stats
-  stat(name, n = 1) {
+  // addToday=false when the caller already updated G.day.today itself (avoids double counting)
+  stat(name, n = 1, addToday = true) {
     const m = this.m;
-    m[name] = (m[name] || 0) + n;
-    if (G.day && G.day.today) G.day.today[name] = (G.day.today[name] || 0) + n;
+    m[name] = (+m[name] || 0) + n;
+    if (addToday && G.day && G.day.today) G.day.today[name] = (G.day.today[name] || 0) + n;
     this.checkGoals();
     this.check(name, m[name]);
   },
@@ -143,7 +144,8 @@ export const prog = {
     this.check(name, m[name]);
   },
   recordServe(kind) {
-    this.m.served[kind] = (this.m.served[kind] || 0) + 1;
+    const k = this.m.servedKinds || (this.m.servedKinds = {}); // per-dish tally ("served" itself is the customer count)
+    k[kind] = (k[kind] || 0) + 1;
     this.stat('kind_' + kind, 1);
     if (['soda', 'coffee', 'shake'].includes(kind)) this.stat('drinks', 1);
   },
