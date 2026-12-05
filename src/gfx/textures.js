@@ -264,16 +264,19 @@ export function woodTex(base = '#9a6236', key = 'a', planks = false) {
 }
 
 export function brushedMetal(tint = '#c9ccd1') {
-  return cached('metal_' + tint, () => {
+  // subtle, fine, evenly spread brush lines. (The old version had strong 1px streaks that turned into
+  // flickering bands when stretched across long counters or viewed at a shallow angle.)
+  return cached('metal2_' + tint, () => {
     const S = 256, rnd = seeded(3);
     const c = makeCanvas(S, S), ctx = c.getContext('2d');
     ctx.fillStyle = tint; ctx.fillRect(0, 0, S, S);
-    for (let i = 0; i < 1400; i++) {
-      ctx.fillStyle = rnd() > 0.5 ? `rgba(255,255,255,${rnd() * 0.12})` : `rgba(0,0,0,${rnd() * 0.1})`;
-      ctx.fillRect(0, rnd() * S, S, 1);
+    for (let i = 0; i < 900; i++) {
+      ctx.fillStyle = rnd() > 0.5 ? `rgba(255,255,255,${0.015 + rnd() * 0.035})` : `rgba(0,0,0,${0.015 + rnd() * 0.03})`;
+      ctx.fillRect(0, Math.floor(rnd() * S), S, 1);
     }
-    for (let i = 0; i < 30; i++) { ctx.strokeStyle = `rgba(0,0,0,${rnd() * 0.12})`; ctx.beginPath(); const x = rnd() * S, y = rnd() * S; ctx.moveTo(x, y); ctx.lineTo(x + rnd() * 40 - 20, y + rnd() * 6); ctx.stroke(); }
-    return toTex(c);
+    // a few soft wide sheens so it doesn't look flat
+    for (let i = 0; i < 6; i++) { const y = rnd() * S, h = 20 + rnd() * 50; const g = ctx.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.5, `rgba(255,255,255,${0.02 + rnd() * 0.03})`); g.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = g; ctx.fillRect(0, y, S, h); }
+    return toTex(c, { aniso: 16 });
   });
 }
 

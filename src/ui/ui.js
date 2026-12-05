@@ -268,16 +268,22 @@ export const ui = {
       else if (c.state === 'eat') { key = 'eat'; html = '<div class="eat">😋</div>'; }
       else if (c.state === 'exit' && c.wasAngry) { key = 'angry'; html = '<div class="eat">💢</div>'; }
       const showPat = c.state === 'wantOrder' || c.state === 'waitFood';
-      if (key !== t.key) { t.key = key; t.d.innerHTML = html + (showPat ? '<div class="pat"></div>' : ''); }
-      const vis = P.vis && key && dist < 16;
-      t.d.style.display = vis ? '' : 'none';
+      if (key !== t.key) { t.key = key; t.d.innerHTML = html + (showPat ? '<div class="pat"></div>' : ''); t.pat = t.d.querySelector('.pat'); t.patV = -1; }
+      // only touch the DOM when something visibly changed (style writes every frame force restyle/layout/paint)
+      const vis = !!(P.vis && key && dist < 16);
+      if (vis !== t.vis) { t.vis = vis; t.d.style.display = vis ? '' : 'none'; }
       if (vis) {
         const sc = clamp(6 / Math.max(2, dist), 0.55, 1.25);
-        t.d.style.transform = `translate(${P.x}px, ${P.y}px) translate(-50%, -100%) scale(${sc})`;
-        if (showPat) { const pat = t.d.querySelector('.pat'); if (pat) { const v = clamp(c.patience); pat.style.background = `conic-gradient(${v > 0.6 ? '#5fd068' : v > 0.3 ? '#ffc93c' : '#ff4d3d'} ${v * 360}deg, rgba(0,0,0,0.35) 0)`; } }
+        t.d.style.transform = `translate(${P.x.toFixed(1)}px, ${P.y.toFixed(1)}px) translate(-50%, -100%) scale(${sc.toFixed(3)})`;
+        if (showPat && t.pat) { const v = Math.round(clamp(c.patience) * 100) / 100; if (v !== t.patV) { t.patV = v; t.pat.style.background = `conic-gradient(${v > 0.6 ? '#5fd068' : v > 0.3 ? '#ffc93c' : '#ff4d3d'} ${v * 360}deg, rgba(0,0,0,0.35) 0)`; } }
       }
       const tk = this.tickets.get(c);
-      if (tk) { const b = tk.querySelector('.tpat > div'); if (b) { const v = clamp(c.patience); b.style.width = `${v * 100}%`; b.style.background = v > 0.6 ? '#5fd068' : v > 0.3 ? '#ffc93c' : '#ff4d3d'; } tk.classList.toggle('urgent', c.patience < 0.3); }
+      if (tk) {
+        if (!tk._bar || !tk._bar.isConnected) { tk._bar = tk.querySelector('.tpat > div'); tk._v = -1; }
+        const v = Math.round(clamp(c.patience) * 100) / 100;
+        if (tk._bar && v !== tk._v) { tk._v = v; tk._bar.style.width = `${v * 100}%`; tk._bar.style.background = v > 0.6 ? '#5fd068' : v > 0.3 ? '#ffc93c' : '#ff4d3d'; }
+        const urgent = c.patience < 0.3; if (urgent !== tk._urgent) { tk._urgent = urgent; tk.classList.toggle('urgent', urgent); }
+      }
     }
     for (const [c, b] of this.bubbles) {
       b.t -= dt;
@@ -285,8 +291,9 @@ export const ui = {
       const hp = c.npc.headWorld(tv).clone(); hp.y += 0.7 * c.npc.root.scale.y;
       const P = this.project(hp);
       const dist = hp.distanceTo(cam);
-      b.d.style.display = P.vis && dist < 14 ? '' : 'none';
-      b.d.style.transform = `translate(${P.x}px, ${P.y}px) translate(-50%, -100%) scale(${clamp(5 / Math.max(2, dist), 0.6, 1.1)})`;
+      const bv = !!(P.vis && dist < 14);
+      if (bv !== b.vis) { b.vis = bv; b.d.style.display = bv ? '' : 'none'; }
+      if (bv) b.d.style.transform = `translate(${P.x.toFixed(1)}px, ${P.y.toFixed(1)}px) translate(-50%, -100%) scale(${clamp(5 / Math.max(2, dist), 0.6, 1.1).toFixed(3)})`;
     }
     // gauges: hide unused
     for (const [k, g] of this.gauges) if (!this.gaugeUsed.has(k)) g.style.display = 'none';

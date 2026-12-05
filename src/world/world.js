@@ -12,6 +12,8 @@ import { setCupBrand } from '../models/food.js';
 export const ROOM = { minX: -9, maxX: 9, minZ: -7, maxZ: 7, H: 3.6 };
 export const KITCHEN_Z = -1.3;
 
+const SHADOW_LAYER = 1; // the key light's shadow camera only sees this layer
+
 export const WALL_COLORS = { mint: '#a8e6cf', butter: '#ffe8a3', salmon: '#ffb4a2', sky: '#a5d8ff', lavender: '#d0bfff', sage: '#b2c9ab', peach: '#ffd8b1', charcoal: '#4a4e57', bubblegum: '#ffc2e2' };
 
 export const TABLES = [
@@ -226,17 +228,17 @@ export class World {
     this.equip.stove = place(K.stove(1.2, 0.8), -3.2, BZ);
     place(K.counter(0.9, 0.8, K.COUNTER_H, { backsplash: true }), -2.05, BZ, 0, S);
     this.equip.eggs = place(K.wireBin('egg', 0.4, 0.24), -2.05, BZ + 0.05);
-    this.equip.eggs.position.y = K.COUNTER_H;
+    this.equip.eggs.position.y = K.COUNTER_H + 0.002; // lifted 2mm: no coplanar faces with the counter top
     this.equip.fryer = place(K.fryer(1.4, 0.8), -0.8, BZ);
     this.equip.freezer = place(K.chestFreezer(), 0.35, BZ + 0.02);
     place(K.counter(1.6, 0.8, K.COUNTER_H, { backsplash: true }), 1.65, BZ, 0, S);
     this.equip.soda = place(K.sodaFountain(), 1.65, BZ - 0.05);
     place(K.counter(0.6, 0.8, K.COUNTER_H), 2.8, BZ, 0, S);
-    this.equip.cups = place(K.cupStack(), 2.8, BZ + 0.05); this.equip.cups.position.y = K.COUNTER_H;
+    this.equip.cups = place(K.cupStack(), 2.8, BZ + 0.05); this.equip.cups.position.y = K.COUNTER_H + 0.002; // lifted 2mm: no coplanar faces with the counter top
     place(K.counter(1.0, 0.8, K.COUNTER_H, { backsplash: true }), 3.65, BZ, 0, S);
     this.equip.coffee = place(K.coffeeMachine(), 3.65, BZ - 0.05);
     place(K.counter(1.2, 0.8, K.COUNTER_H, { backsplash: true }), 4.8, BZ, 0, S);
-    this.equip.mugs = place(K.wireBin('mug', 0.45, 0.2), 4.45, BZ + 0.05); this.equip.mugs.position.y = K.COUNTER_H;
+    this.equip.mugs = place(K.wireBin('mug', 0.45, 0.2), 4.45, BZ + 0.05); this.equip.mugs.position.y = K.COUNTER_H + 0.002; // lifted 2mm: no coplanar faces with the counter top
     this.equip.blender = place(K.blender(), 5.15, BZ);
     place(K.sink(), 6.2, BZ, 0, S);
     place(K.tallFridge(), 7.6, -6.6, 0, S);
@@ -249,15 +251,15 @@ export class World {
     place(K.counter(6.0, 1.0, K.COUNTER_H, { doors: 8 }), 0, IZ, 0, S);
     this.boxCollider(-3.0, 3.0, IZ - 0.5, IZ + 0.5, K.COUNTER_H);
     const binZ = IZ - 0.24;
-    this.equip.plates = place(K.wireBin('plate', 0.4, 0.4), -2.6, binZ); this.equip.plates.position.y = K.COUNTER_H;
-    this.equip.buns = place(K.wireBin('bun', 0.5, 0.34), -1.95, binZ); this.equip.buns.position.y = K.COUNTER_H;
-    this.equip.bread = place(K.wireBin('bread', 0.5, 0.34), -1.35, binZ); this.equip.bread.position.y = K.COUNTER_H;
-    this.equip.hdbuns = place(K.wireBin('hotdog_bun', 0.5, 0.34), -0.75, binZ); this.equip.hdbuns.position.y = K.COUNTER_H;
-    this.equip.boardA = place(K.cuttingBoard(), -0.05, binZ); this.equip.boardA.position.y = K.COUNTER_H;
-    this.equip.boardB = place(K.cuttingBoard(), 0.6, binZ); this.equip.boardB.position.y = K.COUNTER_H;
-    this.equip.tomato = place(K.wireBin('tomato', 0.5, 0.34), 1.25, binZ); this.equip.tomato.position.y = K.COUNTER_H;
-    this.equip.lettuce = place(K.wireBin('lettuce', 0.5, 0.34), 1.85, binZ); this.equip.lettuce.position.y = K.COUNTER_H;
-    this.equip.onion = place(K.wireBin('onion', 0.5, 0.34), 2.45, binZ); this.equip.onion.position.y = K.COUNTER_H;
+    this.equip.plates = place(K.wireBin('plate', 0.4, 0.4), -2.6, binZ); this.equip.plates.position.y = K.COUNTER_H + 0.002; // lifted 2mm: no coplanar faces with the counter top
+    this.equip.buns = place(K.wireBin('bun', 0.5, 0.34), -1.95, binZ); this.equip.buns.position.y = K.COUNTER_H + 0.002; // lifted 2mm: no coplanar faces with the counter top
+    this.equip.bread = place(K.wireBin('bread', 0.5, 0.34), -1.35, binZ); this.equip.bread.position.y = K.COUNTER_H + 0.002; // lifted 2mm: no coplanar faces with the counter top
+    this.equip.hdbuns = place(K.wireBin('hotdog_bun', 0.5, 0.34), -0.75, binZ); this.equip.hdbuns.position.y = K.COUNTER_H + 0.002; // lifted 2mm: no coplanar faces with the counter top
+    this.equip.boardA = place(K.cuttingBoard(), -0.05, binZ); this.equip.boardA.position.y = K.COUNTER_H + 0.002; // lifted 2mm: no coplanar faces with the counter top
+    this.equip.boardB = place(K.cuttingBoard(), 0.6, binZ); this.equip.boardB.position.y = K.COUNTER_H + 0.002; // lifted 2mm: no coplanar faces with the counter top
+    this.equip.tomato = place(K.wireBin('tomato', 0.5, 0.34), 1.25, binZ); this.equip.tomato.position.y = K.COUNTER_H + 0.002; // lifted 2mm: no coplanar faces with the counter top
+    this.equip.lettuce = place(K.wireBin('lettuce', 0.5, 0.34), 1.85, binZ); this.equip.lettuce.position.y = K.COUNTER_H + 0.002; // lifted 2mm: no coplanar faces with the counter top
+    this.equip.onion = place(K.wireBin('onion', 0.5, 0.34), 2.45, binZ); this.equip.onion.position.y = K.COUNTER_H + 0.002; // lifted 2mm: no coplanar faces with the counter top
     this.islandSurface = this.addSurface('island', -2.95, 2.4, IZ + 0.02, IZ + 0.48, K.COUNTER_H, 'x', 0.48, IZ + 0.22);
     this.spots.ketchupHome = new THREE.Vector3(2.62, K.COUNTER_H, IZ + 0.24);
     this.spots.mustardHome = new THREE.Vector3(2.82, K.COUNTER_H, IZ + 0.24);
@@ -365,11 +367,16 @@ export class World {
     G.boxes3D.push({ min: new THREE.Vector3(-20, -1, R.maxZ), max: new THREE.Vector3(20, 5, R.maxZ + 0.3), wall: true });
 
     // bake static meshes
+    for (const m of Object.values(this.mats)) if (m && m.userData) m.userData.noMerge = true; // customisable: keep their own material
     this.bakedMeshes = bakeStatic(S, this.staticRoot);
     for (const k of Object.keys(this.equip)) bakeLocal(this.equip[k]);
     bakeLocal(this.jukebox); bakeLocal(this.clock); bakeLocal(this.door);
     for (const f of this.fans) { bakeLocal(f.userData.blades); f.userData.blades.userData.noBake = true; bakeLocal(f); }
     this.applyProfile(profile, true);
+    // static shadows: only the room itself casts, into a shadow map that is redrawn only when the room changes
+    this.key.shadow.camera.layers.set(SHADOW_LAYER);
+    this.key.shadow.autoUpdate = false;
+    this.addStaticCasters(this.staticRoot); this.addStaticCasters(this.root);
     this.spots.fire = {
       grill: new THREE.Vector3(-4.7, K.COUNTER_H + 0.05, -6.55), fryer: new THREE.Vector3(-0.8, K.COUNTER_H + 0.05, -6.55),
       stove: new THREE.Vector3(-3.2, K.COUNTER_H + 0.08, -6.5), trash: new THREE.Vector3(3.4, 0.7, -4.3), trash2: new THREE.Vector3(-3.4, 0.7, -4.3),
@@ -456,25 +463,38 @@ export class World {
     s.camera.left = -10; s.camera.right = 10; s.camera.top = 8.5; s.camera.bottom = -8.5; s.camera.near = 2; s.camera.far = 25;
     s.bias = -0.0005; s.normalBias = 0.025; s.radius = 4;
     // interior: kitchen cool, dining warm
+    // every light costs every lit pixel, so keep the count small: 2 on low, 4 otherwise
     const pts = G.quality === 'low'
-      ? [[0, 3.2, -4.3, '#fff6ea', 9], [-4, 3.0, 2.4, '#ffd9a8', 9], [4, 3.0, 2.4, '#ffd9a8', 9]]
-      : [[-3.6, 3.25, -4.3, '#f4f8ff', 7], [3.6, 3.25, -4.3, '#f4f8ff', 7], [-4.6, 2.9, 2.4, '#ffd2a0', 8], [4.6, 2.9, 2.4, '#ffd2a0', 8], [0, 2.9, 4.6, '#ffd2a0', 6]];
-    for (const [x, y, z, c, i] of pts) {
-      const L = new THREE.PointLight(c, i, 11, 1.6);
+      ? [[0, 3.2, -4.3, '#fff6ea', 10, 11], [0, 3.0, 2.6, '#ffd9a8', 15, 14]]
+      : [[-3.6, 3.25, -4.3, '#f4f8ff', 7, 11], [3.6, 3.25, -4.3, '#f4f8ff', 7, 11], [-4.4, 2.9, 2.8, '#ffd2a0', 9.5, 12], [4.4, 2.9, 2.8, '#ffd2a0', 9.5, 12]];
+    for (const [x, y, z, c, i, dist] of pts) {
+      const L = new THREE.PointLight(c, i, dist, 1.6);
       L.position.set(x, y, z);
       L.userData.base = i;
       sc.add(L);
       this.lights.interior.push(L);
     }
-    // flashlight for power outages
-    this.flashlight = new THREE.SpotLight('#fff6e0', 0, 14, 0.5, 0.5, 1.2);
-    this.flashlight.castShadow = false;
-    sc.add(this.flashlight, this.flashlight.target);
-    // event/disco light
-    this.discoLights = [];
-    for (let i = 0; i < (G.quality === 'low' ? 1 : 2); i++) { const L = new THREE.PointLight(['#ff3bd4', '#3bd1ff', '#ffe03b'][i], 0, 12, 1.5); L.position.set(0, 2.8, 2.4); sc.add(L); this.discoLights.push(L); }
-    this.fireLights = [0].map(() => { const L = new THREE.PointLight('#ff7a2a', 0, 6, 1.8); sc.add(L); return L; });
+    // ONE shared effect light for the flashlight (power outage), the biggest fire and the disco ball.
+    // (Lights cost GPU time even at intensity 0, so this replaces a spotlight + 3 point lights.)
+    this.fxLight = new THREE.PointLight('#ffffff', 0, 8, 1.6);
+    sc.add(this.fxLight);
+    this.fireFocus = null;
   }
+
+  // ---------- static shadow map ----------
+  // Put everything static that casts a shadow on the shadow layer (animated parts, doors and fans stay off it),
+  // then ask for one shadow-map redraw. NPCs, food, critters live in this.dyn and never go on the layer.
+  addStaticCasters(obj) {
+    const skip = new Set([this.door, this.serviceDoor, ...this.fans.map((f) => f.userData.blades)].filter(Boolean));
+    const walk = (o) => {
+      if (o === this.dyn || skip.has(o) || (o.userData && o.userData.noBake && o !== obj)) return;
+      if (o.isMesh && o.castShadow && o.visible) o.layers.enable(SHADOW_LAYER);
+      for (const c of o.children) walk(c);
+    };
+    walk(obj);
+    this.shadowsDirty();
+  }
+  shadowsDirty() { this.shadowDirty = true; }
 
   // ---------- customization ----------
   applyProfile(p, initial = false) {
@@ -506,6 +526,7 @@ export class World {
     this.mascot.rotation.y = Math.PI;
     this.mascot.rotation.y = 0;
     this.root.add(this.mascot);
+    this.addStaticCasters(this.mascot);
   }
   setDecor(id, on) {
     const def = DECOR[id];
@@ -516,13 +537,14 @@ export class World {
       obj.position.set(...slot.pos); obj.rotation.y = slot.ry;
       this.root.add(obj);
       this.decor[id] = obj;
+      this.addStaticCasters(obj);
       if (obj.userData.update) this.animated.push(obj);
       if (id === 'tv') this.tv = obj;
       if (id === 'fireplace') this.fireplace = obj;
       // colliders for floor decor
       if (slot.pos[1] === 0 && !['rug', 'disco', 'stringlights'].includes(id)) this.addCollider({ type: 'circle', x: slot.pos[0], z: slot.pos[2], r: id === 'piano' ? 0.8 : id === 'aquarium' || id === 'fireplace' ? 0.55 : 0.4, decor: id });
     } else if (!on && this.decor[id]) {
-      this.root.remove(this.decor[id]);
+      this.root.remove(this.decor[id]); this.shadowsDirty();
       this.animated = this.animated.filter((o) => o !== this.decor[id]);
       delete this.decor[id];
     }
@@ -532,6 +554,7 @@ export class World {
     if (!t || !t.locked) return;
     t.locked = false; t.group.visible = true; t.chairGroup.visible = true; t.collider.disabled = false;
     const p = D.pendantLamp('#c8312b'); p.position.set(t.x, ROOM.H, t.z); this.root.add(p);
+    this.addStaticCasters(t.group); this.addStaticCasters(t.chairGroup); this.addStaticCasters(p);
   }
 
   // ---------- time of day: t in [0,1] for 9:00 -> 21:00 ----------
@@ -595,14 +618,28 @@ export class World {
     // interior lights (events)
     const L = G.mods ? G.mods.lights : 1;
     for (const l of this.lights.interior) l.intensity = l.userData.base * L * (L < 1 && Math.random() < 0.02 ? 0.3 : 1);
-    // disco
-    const disco = G.mods && G.mods.discoLights;
-    this.discoLights.forEach((dl, i) => {
-      dl.intensity = disco ? 28 + Math.sin(t * 8 + i * 3) * 10 : 0;
-      if (disco) { dl.position.set(Math.cos(t * 1.5 + i * 2.1) * 6, 2.2, 2.4 + Math.sin(t * 1.2 + i * 2.1) * 3); dl.color.setHSL((t * 0.25 + i * 0.5) % 1, 1, 0.55); }
-    });
+    this.updateFxLight(t);
     if (this.tv) this.updateTV(t);
     if (this.fireplace && Math.random() < dt * 20 && G.fx) { const fp = this.fireplace.localToWorld(this.fireplace.userData.firePos.clone()); G.fx.spawn('fire', fp, { spread: 0.15, size: 0.8 }); }
+  }
+
+  updateFxLight(t) {
+    const fx = this.fxLight, M = G.mods || {}, f = this.fireFocus;
+    if (M.flashlight && G.state === 'playing' && G.camera) {
+      // flashlight: light what you're looking at
+      fx.color.set('#fff6e0'); fx.distance = 8;
+      fx.position.set(0, 0, -1.1).applyQuaternion(G.camera.quaternion).add(G.camera.position);
+      fx.intensity = 9;
+    } else if (f && !f.dead) {
+      fx.color.set('#ff7a2a'); fx.distance = 6;
+      fx.position.copy(f.pos); fx.position.y += 0.4;
+      fx.intensity = (3 + Math.random() * 2) * f.I * 2;
+    } else if (M.discoLights) {
+      fx.distance = 12;
+      fx.position.set(Math.cos(t * 1.5) * 6, 2.2, 2.4 + Math.sin(t * 1.2) * 3);
+      fx.color.setHSL((t * 0.25) % 1, 1, 0.55);
+      fx.intensity = 32 + Math.sin(t * 8) * 10;
+    } else fx.intensity = 0;
   }
 
   updateTV(t) {

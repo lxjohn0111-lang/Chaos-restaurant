@@ -1,7 +1,7 @@
 // Jelly people: googly eyes, noodle limbs, cartoon gloves, squishy shader bodies, ragdolls.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { Noodle, lathe, sphere, torus, cone, cyl, rbox, capsule, cachedGeo, mesh, tubeAlong } from '../gfx/geom.js';
+import { Noodle, lathe, sphere, torus, cone, cyl, rbox, capsule, cachedGeo, mesh, tubeAlong, bakeLocal } from '../gfx/geom.js';
 import { PhysMat, mat, M, makeJellyMaterial } from '../gfx/materials.js';
 import { G } from '../core/state.js';
 import { clamp, lerp, rand, pick, chance, damp, TAU } from '../core/util.js';
@@ -198,7 +198,7 @@ function buildHat(kind, r, look) {
       const prop = new THREE.Group(); prop.position.y = r * 0.45 + 0.04; g.add(prop);
       mesh(rbox(0.28, 0.006, 0.05, 0.003), mat('#1c7ed6', { physical: true, rough: 0.3, clearcoat: 1 }), 0, 0, 0, { parent: prop, rx: 0.2 });
       mesh(rbox(0.05, 0.006, 0.28, 0.003), mat('#ffd43b', { physical: true, rough: 0.3, clearcoat: 1 }), 0, 0.004, 0, { parent: prop, rz: 0.2 });
-      g.userData.spin = prop;
+      g.userData.spin = prop; prop.userData.noBake = true;
       break;
     }
     case 'chef':
@@ -334,6 +334,20 @@ function buildHair(kind, r, color) {
   return g;
 }
 
+// shared blob shadow
+let _blobGeo = null, _blobMat = null;
+function blobGeo() { return _blobGeo || (_blobGeo = new THREE.CircleGeometry(0.5, 20)); }
+function blobMat() {
+  if (_blobMat) return _blobMat;
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const x = c.getContext('2d'); const g = x.createRadialGradient(32, 32, 2, 32, 32, 32);
+  g.addColorStop(0, 'rgba(0,0,0,0.42)'); g.addColorStop(0.55, 'rgba(0,0,0,0.22)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+  const t = new THREE.CanvasTexture(c);
+  _blobMat = new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  return _blobMat;
+}
+
 // ------------- The NPC ---------------
 let NPC_ID = 0;
 export class JellyNPC {
@@ -399,6 +413,14 @@ export class JellyNPC {
     if (this.ghost) this.shoes.forEach((s) => (s.visible = false));
     this.buildProp();
 
+    // soft blob shadow (NPCs don't cast into the static shadow map; this is much cheaper and also works on low quality)
+    this.blob = new THREE.Mesh(blobGeo(), blobMat());
+    this.blob.rotation.x = -Math.PI / 2; this.blob.position.y = 0.012;
+    this.blob.scale.setScalar(this.R * 2.6); this.blob.renderOrder = -2;
+    this.blob.castShadow = false; this.blob.receiveShadow = false;
+    this.root.add(this.blob);
+    this.lodT = rand(0, 0.3); this.lodFar = false;
+
     // hitbox
     const hb = new THREE.Mesh(new THREE.CylinderGeometry(this.R * 1.05, this.R * 1.05, this.H + this.legLen, 10), M.invisible);
     hb.position.y = (this.H + this.legLen) / 2;
@@ -432,10 +454,13 @@ export class JellyNPC {
     this.handPos = [new THREE.Vector3(), new THREE.Vector3()];
     this.footPos = [new THREE.Vector3(), new THREE.Vector3()];
     this.blinkT = rand(2, 5);
+    // merge the rigid decorations (hat/hair, clothes, face accessories) into a few meshes: an NPC used to be ~35 draw calls
+    for (const g of [this.top, this.acc, this.faceAcc]) if (g) bakeLocal(g);
   }
 
   buildFace() {
     const L = this.look, p = pm();
+    this.lodParts = []; // purely decorative bits hidden when the NPC is far from the camera
     const fy = this.faceY, fr = this.faceR;
     const onSurface = (ang, dy, out = 0) => {
       const t = clamp((fy + dy) / this.H, 0.05, 0.95);
@@ -454,10 +479,11 @@ export class JellyNPC {
       const outward = new THREE.Vector3(Math.sin(a), 0.08, Math.cos(a)).normalize();
       g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), outward);
       mesh(sphere(re, 22, 16), p.eyeWhite, 0, 0, 0, { parent: g, s: [1, 1, 0.5], cast: false });
-      mesh(torus(re, re * 0.07, 6, 24), p.eyeRim, 0, 0, 0, { parent: g, cast: false });
+      this.lodParts.push(mesh(torus(re, re * 0.07, 6, 24), p.eyeRim, 0, 0, 0, { parent: g, cast: false }));
       const pupil = mesh(cachedGeo('pupil', () => new THREE.CircleGeometry(1, 20)), p.pupil, 0, 0, re * 0.52, { parent: g, s: re * 0.48, cast: false });
-      mesh(sphere(re * 1.0, 18, 12), p.dome, 0, 0, re * 0.12, { parent: g, s: [1, 1, 0.55], cast: false });
+      this.lodParts.push(mesh(sphere(re * 1.0, 18, 12), p.dome, 0, 0, re * 0.12, { parent: g, s: [1, 1, 0.55], cast: false }));
       const spec = mesh(sphere(re * 0.13, 8, 6), mat('#ffffff', { emissive: '#ffffff', ei: 1 }), -re * 0.38, re * 0.38, re * 0.6, { parent: g, s: [1, 1, 0.3], cast: false });
+      this.lodParts.push(spec);
       spec.userData.noOutline = true;
       this.face.add(g);
       this.eyes.push({ g, pupil, re, rp: re * 0.48, off: new THREE.Vector2(0, -re * 0.3), vel: new THREE.Vector2(), prevW: new THREE.Vector3(), prevV: new THREE.Vector3(), init: false, lid: null });
@@ -491,15 +517,16 @@ export class JellyNPC {
     }
     if (L.fangs) for (const s of [-1, 1]) mesh(cone(0.009, 0.03, 6), p.teeth, s * 0.03, 0.01, 0.014, { parent: this.open, rx: Math.PI, cast: false });
     this.openAmt = L.mouth === 'tongue' ? 0.6 : 0;
+    const fa = new THREE.Group(); this.face.add(fa); this.faceAcc = fa; // rigid face accessories, merged after building
     // nose
     const nz = onSurface(0, -L.eyeSize * 0.35, 0);
-    if (L.nose === 'ball') mesh(sphere(0.035, 14, 10), mat('#ff8787', { physical: true, rough: 0.3, clearcoat: 1 }), nz.x, nz.y, nz.z + 0.02, { parent: this.face });
-    if (L.nose === 'button') mesh(sphere(0.022, 12, 8), this.limbMat, nz.x, nz.y, nz.z + 0.012, { parent: this.face });
-    if (L.nose === 'long') mesh(cone(0.025, 0.14, 12), this.limbMat, nz.x, nz.y, nz.z + 0.06, { parent: this.face, rx: Math.PI / 2 + 0.2 });
-    if (L.nose === 'pig') { const pn = mesh(cyl(0.035, 0.035, 0.03, 16), mat('#ffa8c5', { physical: true, rough: 0.4 }), nz.x, nz.y, nz.z + 0.012, { parent: this.face, rx: Math.PI / 2 }); for (const s of [-1, 1]) mesh(sphere(0.008, 6, 4), mat('#7a2a40'), s * 0.012, 0.016, 0, { parent: pn }); }
-    if (L.face === 'clownnose' || L.clownNose) mesh(sphere(0.05, 16, 12), mat('#ff1f1f', { physical: true, rough: 0.15, clearcoat: 1 }), nz.x, nz.y, nz.z + 0.035, { parent: this.face });
+    if (L.nose === 'ball') mesh(sphere(0.035, 14, 10), mat('#ff8787', { physical: true, rough: 0.3, clearcoat: 1 }), nz.x, nz.y, nz.z + 0.02, { parent: fa });
+    if (L.nose === 'button') mesh(sphere(0.022, 12, 8), this.limbMat, nz.x, nz.y, nz.z + 0.012, { parent: fa });
+    if (L.nose === 'long') mesh(cone(0.025, 0.14, 12), this.limbMat, nz.x, nz.y, nz.z + 0.06, { parent: fa, rx: Math.PI / 2 + 0.2 });
+    if (L.nose === 'pig') { const pn = mesh(cyl(0.035, 0.035, 0.03, 16), mat('#ffa8c5', { physical: true, rough: 0.4 }), nz.x, nz.y, nz.z + 0.012, { parent: fa, rx: Math.PI / 2 }); for (const s of [-1, 1]) mesh(sphere(0.008, 6, 4), mat('#7a2a40'), s * 0.012, 0.016, 0, { parent: pn }); }
+    if (L.face === 'clownnose' || L.clownNose) mesh(sphere(0.05, 16, 12), mat('#ff1f1f', { physical: true, rough: 0.15, clearcoat: 1 }), nz.x, nz.y, nz.z + 0.035, { parent: fa });
     // blush
-    if (L.blush && n !== 1) for (const s of [-1, 1]) { const bp = onSurface(s * (L.eyeSpread + 0.12), -L.eyeSize - 0.02, 0.006); const b = mesh(cachedGeo('blush', () => new THREE.CircleGeometry(0.035, 16)), p.blush, bp.x, bp.y, bp.z, { parent: this.face, cast: false }); b.rotation.y = s * (L.eyeSpread + 0.12); }
+    if (L.blush && n !== 1) for (const s of [-1, 1]) { const bp = onSurface(s * (L.eyeSpread + 0.12), -L.eyeSize - 0.02, 0.006); const b = mesh(cachedGeo('blush', () => new THREE.CircleGeometry(0.035, 16)), p.blush, bp.x, bp.y, bp.z, { parent: fa, cast: false }); b.rotation.y = s * (L.eyeSpread + 0.12); this.lodParts.push(b); }
     // face accessories
     const ey = L.eyeSize;
     const eyePos = this.eyes.map((e) => e.g.position);
@@ -511,10 +538,10 @@ export class JellyNPC {
         const fr2 = new THREE.Group(); fr2.position.copy(e.g.position); fr2.quaternion.copy(e.g.quaternion); fr2.translateZ(e.re * 0.62);
         mesh(torus(e.re * 1.15, 0.008, 6, 24), frameM, 0, 0, 0, { parent: fr2, cast: false });
         mesh(cachedGeo('lensdisc', () => new THREE.CircleGeometry(1, 24)), lensM, 0, 0, 0.002, { parent: fr2, s: e.re * 1.12, cast: false });
-        this.face.add(fr2);
+        fa.add(fr2);
       }
       const a = eyePos[0], b = eyePos[eyePos.length - 1];
-      mesh(tubeAlong([[a.x + 0.06, a.y + 0.01, a.z + 0.06], [0, a.y + 0.03, (a.z + b.z) / 2 + 0.085], [b.x - 0.06, b.y + 0.01, b.z + 0.06]], 0.006, 8, 4), frameM, 0, 0, 0, { parent: this.face, cast: false });
+      mesh(tubeAlong([[a.x + 0.06, a.y + 0.01, a.z + 0.06], [0, a.y + 0.03, (a.z + b.z) / 2 + 0.085], [b.x - 0.06, b.y + 0.01, b.z + 0.06]], 0.006, 8, 4), frameM, 0, 0, 0, { parent: fa, cast: false });
     }
     if (F === 'monocle' && n >= 1) {
       const e = this.eyes[this.eyes.length - 1];
@@ -522,25 +549,25 @@ export class JellyNPC {
       mesh(torus(e.re * 1.2, 0.007, 6, 24), p.gold, 0, 0, 0, { parent: fr2 });
       mesh(cachedGeo('lensdisc', () => new THREE.CircleGeometry(1, 24)), p.lens, 0, 0, 0.002, { parent: fr2, s: e.re * 1.15, cast: false });
       mesh(tubeAlong([[e.re * 1.2, 0, 0], [e.re * 1.5, -0.1, 0.02], [e.re * 1.2, -0.22, 0.04]], 0.002, 10, 3), p.gold, 0, 0, 0, { parent: fr2, cast: false });
-      this.face.add(fr2);
+      fa.add(fr2);
     }
     if (F === 'mustache' || F === 'walrus' || L.mustache) {
       const mm = mat(L.hairColor || '#3b2314', { physical: true, rough: 0.7, sheen: 0.6 });
-      const m2 = new THREE.Group(); m2.position.copy(onSurface(0, -ey * 0.75, 0.012)); this.face.add(m2);
+      const m2 = new THREE.Group(); m2.position.copy(onSurface(0, -ey * 0.75, 0.012)); fa.add(m2);
       if (F === 'walrus') mesh(capsule(0.03, 0.12, 4, 10), mm, 0, 0, 0, { parent: m2, rz: Math.PI / 2, s: [1, 1, 0.6] });
       else for (const s of [-1, 1]) mesh(tubeAlong([[0, 0, 0], [s * 0.05, -0.012, 0.004], [s * 0.09, 0.012, 0], [s * 0.1, 0.035, -0.008]], 0.013, 14, 6), mm, 0, 0, 0, { parent: m2 });
     }
     if (F === 'beard' || L.beard) {
       const bm = mat(L.beardColor || L.hairColor || '#3b2314', { physical: true, rough: 0.8, sheen: 0.7 });
       const bp = onSurface(0, -ey - 0.13, -0.02);
-      mesh(sphere(0.12, 16, 12), bm, bp.x, bp.y, bp.z, { parent: this.face, s: [1.1, L.beardLong ? 1.9 : 1.1, 0.6] });
+      mesh(sphere(0.12, 16, 12), bm, bp.x, bp.y, bp.z, { parent: fa, s: [1.1, L.beardLong ? 1.9 : 1.1, 0.6] });
     }
-    if (F === 'freckles') for (let i = 0; i < 8; i++) { const s = i < 4 ? -1 : 1; const fp = onSurface(s * (L.eyeSpread + 0.05 + (i % 2) * 0.05), -ey - 0.01 - (i % 3) * 0.015, 0.004); mesh(sphere(0.006, 4, 3), mat('#a0522d'), fp.x, fp.y, fp.z, { parent: this.face, cast: false }); }
+    if (F === 'freckles') for (let i = 0; i < 8; i++) { const s = i < 4 ? -1 : 1; const fp = onSurface(s * (L.eyeSpread + 0.05 + (i % 2) * 0.05), -ey - 0.01 - (i % 3) * 0.015, 0.004); this.lodParts.push(mesh(sphere(0.006, 4, 3), mat('#a0522d'), fp.x, fp.y, fp.z, { parent: fa, cast: false })); }
     if (L.eyepatch && n >= 2) {
       const e = this.eyes[0];
       const pg = new THREE.Group(); pg.position.copy(e.g.position); pg.quaternion.copy(e.g.quaternion); pg.translateZ(e.re * 0.7);
       mesh(cachedGeo('lensdisc', () => new THREE.CircleGeometry(1, 24)), p.black, 0, 0, 0, { parent: pg, s: e.re * 1.1 });
-      this.face.add(pg);
+      fa.add(pg);
       mesh(torus(this.faceR * 1.02, 0.006, 4, 40), p.black, 0, this.faceY + 0.03, 0, { parent: this.body, rx: Math.PI / 2 - 0.25, cast: false });
       e.g.visible = false;
     }
@@ -555,26 +582,27 @@ export class JellyNPC {
       const pts = [];
       for (let i = 0; i <= 8; i++) { const t = t0 + (t1 - t0) * (i / 8); pts.push([rAt(t) * grow + 0.004, t * H]); }
       const g = lathe(pts, 32);
-      return mesh(g, m, 0, 0, 0, { parent: this.body });
+      return mesh(g, m, 0, 0, 0, { parent: acc });
     };
+    const acc = new THREE.Group(); this.body.add(acc); this.acc = acc; // rigid accessories, merged after building
     const B = L.body;
     if (B === 'pants' || B === 'overalls' || L.pants) band(0.02, 0.32, cm);
-    if (B === 'skirt') { const pts = [[rAt(0.33) * 1.03, 0.33 * H], [rAt(0.12) * 1.35, 0.1 * H]]; mesh(lathe([...pts.reverse()], 32), cm, 0, 0, 0, { parent: this.body }); }
-    if (B === 'belt') { band(0.3, 0.35, mat('#3b2314', { rough: 0.5 })); const bp = new THREE.Vector3(0, 0.325 * H, rAt(0.325) * 1.05); mesh(rbox(0.07, 0.05, 0.015, 0.005), pm().gold, bp.x, bp.y, bp.z, { parent: this.body }); }
-    if (B === 'overalls') for (const s of [-1, 1]) { const pts = []; for (let i = 0; i <= 6; i++) { const t = 0.3 + i * 0.07; const a = s * 0.45; pts.push(new THREE.Vector3(Math.sin(a) * rAt(t) * 1.05, t * H, Math.cos(a) * rAt(t) * 1.05)); } mesh(tubeAlong(pts, 0.018, 10, 5), cm, 0, 0, 0, { parent: this.body }); }
-    if (B === 'tie') { const tp = rAt(0.55); const tg = new THREE.Group(); tg.position.set(0, 0.58 * H, tp * 1.03); this.body.add(tg); mesh(rbox(0.06, 0.04, 0.02, 0.008), cm2, 0, 0, 0, { parent: tg }); mesh(cachedGeo('tieBody', () => { const s = new THREE.Shape(); s.moveTo(-0.025, 0); s.lineTo(0.025, 0); s.lineTo(0.04, -0.22); s.lineTo(0, -0.27); s.lineTo(-0.04, -0.22); s.closePath(); return new THREE.ExtrudeGeometry(s, { depth: 0.01, bevelEnabled: false }); }), cm2, 0, -0.01, -0.005, { parent: tg, rx: -0.15 }); }
-    if (B === 'bowtie' || L.bowtie) { const tp = rAt(0.58); const tg = new THREE.Group(); tg.position.set(0, 0.6 * H, tp * 1.03); this.body.add(tg); for (const s of [-1, 1]) mesh(cone(0.035, 0.07, 4), L.bowtie ? pm().black : cm2, s * 0.035, 0, 0, { parent: tg, rz: s * Math.PI / 2 }); mesh(sphere(0.016, 8, 6), L.bowtie ? pm().black : cm2, 0, 0, 0.005, { parent: tg }); }
-    if (B === 'scarf') { band(0.56, 0.62, cm2, 1.12); mesh(rbox(0.07, 0.24, 0.02, 0.01), cm2, 0.08, 0.5 * H, rAt(0.5) * 1.06, { parent: this.body, rz: 0.15 }); }
-    if (B === 'necklace' || L.goldChain) { const t = 0.6; const r = rAt(t) * 1.03; for (let i = 0; i < 14; i++) { const a = -1.2 + i / 13 * 2.4; mesh(sphere(L.goldChain ? 0.02 : 0.016, 8, 6), L.goldChain ? pm().gold : mat('#fffdf0', { physical: true, rough: 0.1, clearcoat: 1 }), Math.sin(a) * r, t * H - Math.cos(a) * 0.07 + 0.07, Math.cos(a) * r, { parent: this.body }); } }
-    if (B === 'tutu') { mesh(lathe([[rAt(0.3) * 1.02, 0.34 * H], [rAt(0.3) * 1.7, 0.27 * H], [rAt(0.3) * 1.65, 0.25 * H], [rAt(0.3) * 1.02, 0.28 * H]], 40), mat('#ffb3d9', { physical: true, rough: 0.5, sheen: 1, side: THREE.DoubleSide }), 0, 0, 0, { parent: this.body }); }
-    if (B === 'apron') { mesh(rbox(rAt(0.4) * 1.3, 0.38 * H, 0.02, 0.02), mat('#ffffff', { rough: 0.7 }), 0, 0.32 * H, rAt(0.35) * 0.95, { parent: this.body, rx: -0.12 }); }
-    if (B === 'backpack') { mesh(rbox(0.3, 0.32, 0.14, 0.05), cm2, 0, 0.5 * H, -rAt(0.5) - 0.05, { parent: this.body }); mesh(rbox(0.22, 0.12, 0.06, 0.03), cm, 0, 0.42 * H, -rAt(0.45) - 0.13, { parent: this.body }); }
-    if (L.cape) { const cg = cachedGeo('cape', () => { const g = new THREE.PlaneGeometry(0.6, 0.8, 6, 8); const p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin(p.getX(i) * 6) * 0.03 - Math.pow(p.getX(i), 2) * 0.5); g.computeVertexNormals(); g.translate(0, -0.4, 0); return g; }); this.cape = mesh(cg, mat(L.cape, { physical: true, rough: 0.5, sheen: 0.7, side: THREE.DoubleSide }), 0, 0.7 * H, -rAt(0.6) - 0.04, { parent: this.body }); }
-    if (L.trenchcoat) { band(0.0, 0.85, mat('#8a6a3a', { rough: 0.7 }), 1.07); for (let i = 0; i < 3; i++) mesh(sphere(0.015, 8, 6), pm().black, 0.04, (0.3 + i * 0.15) * H, rAt(0.3 + i * 0.15) * 1.08, { parent: this.body }); }
-    if (L.suit) { band(0.05, 0.68, mat(L.suit, { physical: true, rough: 0.55, sheen: 0.3 }), 1.035); mesh(rbox(0.14, 0.3 * H, 0.02, 0.01), mat('#ffffff'), 0, 0.52 * H, rAt(0.52) * 1.02, { parent: this.body }); }
+    if (B === 'skirt') { const pts = [[rAt(0.33) * 1.03, 0.33 * H], [rAt(0.12) * 1.35, 0.1 * H]]; mesh(lathe([...pts.reverse()], 32), cm, 0, 0, 0, { parent: acc }); }
+    if (B === 'belt') { band(0.3, 0.35, mat('#3b2314', { rough: 0.5 })); const bp = new THREE.Vector3(0, 0.325 * H, rAt(0.325) * 1.05); mesh(rbox(0.07, 0.05, 0.015, 0.005), pm().gold, bp.x, bp.y, bp.z, { parent: acc }); }
+    if (B === 'overalls') for (const s of [-1, 1]) { const pts = []; for (let i = 0; i <= 6; i++) { const t = 0.3 + i * 0.07; const a = s * 0.45; pts.push(new THREE.Vector3(Math.sin(a) * rAt(t) * 1.05, t * H, Math.cos(a) * rAt(t) * 1.05)); } mesh(tubeAlong(pts, 0.018, 10, 5), cm, 0, 0, 0, { parent: acc }); }
+    if (B === 'tie') { const tp = rAt(0.55); const tg = new THREE.Group(); tg.position.set(0, 0.58 * H, tp * 1.03); acc.add(tg); mesh(rbox(0.06, 0.04, 0.02, 0.008), cm2, 0, 0, 0, { parent: tg }); mesh(cachedGeo('tieBody', () => { const s = new THREE.Shape(); s.moveTo(-0.025, 0); s.lineTo(0.025, 0); s.lineTo(0.04, -0.22); s.lineTo(0, -0.27); s.lineTo(-0.04, -0.22); s.closePath(); return new THREE.ExtrudeGeometry(s, { depth: 0.01, bevelEnabled: false }); }), cm2, 0, -0.01, -0.005, { parent: tg, rx: -0.15 }); }
+    if (B === 'bowtie' || L.bowtie) { const tp = rAt(0.58); const tg = new THREE.Group(); tg.position.set(0, 0.6 * H, tp * 1.03); acc.add(tg); for (const s of [-1, 1]) mesh(cone(0.035, 0.07, 4), L.bowtie ? pm().black : cm2, s * 0.035, 0, 0, { parent: tg, rz: s * Math.PI / 2 }); mesh(sphere(0.016, 8, 6), L.bowtie ? pm().black : cm2, 0, 0, 0.005, { parent: tg }); }
+    if (B === 'scarf') { band(0.56, 0.62, cm2, 1.12); mesh(rbox(0.07, 0.24, 0.02, 0.01), cm2, 0.08, 0.5 * H, rAt(0.5) * 1.06, { parent: acc, rz: 0.15 }); }
+    if (B === 'necklace' || L.goldChain) { const t = 0.6; const r = rAt(t) * 1.03; for (let i = 0; i < 14; i++) { const a = -1.2 + i / 13 * 2.4; mesh(sphere(L.goldChain ? 0.02 : 0.016, 8, 6), L.goldChain ? pm().gold : mat('#fffdf0', { physical: true, rough: 0.1, clearcoat: 1 }), Math.sin(a) * r, t * H - Math.cos(a) * 0.07 + 0.07, Math.cos(a) * r, { parent: acc }); } }
+    if (B === 'tutu') { mesh(lathe([[rAt(0.3) * 1.02, 0.34 * H], [rAt(0.3) * 1.7, 0.27 * H], [rAt(0.3) * 1.65, 0.25 * H], [rAt(0.3) * 1.02, 0.28 * H]], 40), mat('#ffb3d9', { physical: true, rough: 0.5, sheen: 1, side: THREE.DoubleSide }), 0, 0, 0, { parent: acc }); }
+    if (B === 'apron') { mesh(rbox(rAt(0.4) * 1.3, 0.38 * H, 0.02, 0.02), mat('#ffffff', { rough: 0.7 }), 0, 0.32 * H, rAt(0.35) * 0.95, { parent: acc, rx: -0.12 }); }
+    if (B === 'backpack') { mesh(rbox(0.3, 0.32, 0.14, 0.05), cm2, 0, 0.5 * H, -rAt(0.5) - 0.05, { parent: acc }); mesh(rbox(0.22, 0.12, 0.06, 0.03), cm, 0, 0.42 * H, -rAt(0.45) - 0.13, { parent: acc }); }
+    if (L.cape) { const cg = cachedGeo('cape', () => { const g = new THREE.PlaneGeometry(0.6, 0.8, 6, 8); const p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin(p.getX(i) * 6) * 0.03 - Math.pow(p.getX(i), 2) * 0.5); g.computeVertexNormals(); g.translate(0, -0.4, 0); return g; }); this.cape = mesh(cg, mat(L.cape, { physical: true, rough: 0.5, sheen: 0.7, side: THREE.DoubleSide }), 0, 0.7 * H, -rAt(0.6) - 0.04, { parent: acc }); this.cape.userData.noBake = true; }
+    if (L.trenchcoat) { band(0.0, 0.85, mat('#8a6a3a', { rough: 0.7 }), 1.07); for (let i = 0; i < 3; i++) mesh(sphere(0.015, 8, 6), pm().black, 0.04, (0.3 + i * 0.15) * H, rAt(0.3 + i * 0.15) * 1.08, { parent: acc }); }
+    if (L.suit) { band(0.05, 0.68, mat(L.suit, { physical: true, rough: 0.55, sheen: 0.3 }), 1.035); mesh(rbox(0.14, 0.3 * H, 0.02, 0.01), mat('#ffffff'), 0, 0.52 * H, rAt(0.52) * 1.02, { parent: acc }); }
     if (L.armor) { band(0.1, 0.7, pm().silver, 1.05); }
     if (L.stripes) { for (let i = 0; i < 5; i++) band(0.12 + i * 0.12, 0.17 + i * 0.12, pm().black, 1.02); }
-    if (L.dogEars) for (const s of [-1, 1]) mesh(sphere(0.09, 14, 10), mat('#7a4a25', { physical: true, rough: 0.6, sheen: 1 }), s * rAt(0.85) * 0.95, 0.8 * H, 0, { parent: this.body, s: [0.45, 1.3, 0.8], rz: s * 0.35 });
+    if (L.dogEars) for (const s of [-1, 1]) mesh(sphere(0.09, 14, 10), mat('#7a4a25', { physical: true, rough: 0.6, sheen: 1 }), s * rAt(0.85) * 0.95, 0.8 * H, 0, { parent: acc, s: [0.45, 1.3, 0.8], rz: s * 0.35 });
     if (L.fur) {
       const fm = mat(L.color, { physical: true, rough: 0.8, sheen: 1, sheenColor: '#ffffff' });
       const g = cachedGeo('fur' + L.shape + H.toFixed(2), () => {
@@ -582,7 +610,7 @@ export class JellyNPC {
         for (let i = 0; i < 90; i++) { const t = 0.1 + Math.random() * 0.8, a = Math.random() * TAU; const r = rAt(t); const c = new THREE.ConeGeometry(0.03, 0.09, 4); c.rotateX(Math.PI / 2); c.lookAt(new THREE.Vector3(Math.sin(a), 0.3, Math.cos(a))); c.translate(Math.sin(a) * r, t * H, Math.cos(a) * r); parts.push(c.toNonIndexed()); }
         return mergeGeometries(parts);
       });
-      mesh(g, fm, 0, 0, 0, { parent: this.body });
+      mesh(g, fm, 0, 0, 0, { parent: acc });
     }
   }
 
@@ -737,6 +765,12 @@ export class JellyNPC {
   // ---------- main update ----------
   update(dt) {
     this.t += dt;
+    // level of detail: tiny decorative face parts are invisible from across the room anyway
+    if ((this.lodT -= dt) <= 0 && G.camera) {
+      this.lodT = 0.3;
+      const far = G.camera.position.distanceToSquared(this.root.position) > 30; // ~5.5 m
+      if (far !== this.lodFar) { this.lodFar = far; for (const m of this.lodParts) m.visible = !far; }
+    }
     const u = this.mat.userData.u;
     u.uTime.value = this.t;
     if (this.rag) { this.updateRagdoll(dt); this.updateFace(dt); this.updateLimbs(dt, true); this.updateJelly(dt); return; }
@@ -995,6 +1029,7 @@ export class JellyNPC {
   setVisible(v) { this.root.visible = v; }
   dispose() {
     this.root.parent && this.root.parent.remove(this.root);
+    this.root.traverse((o) => { if (o.isMesh && o.userData.baked) o.geometry.dispose(); }); // per-NPC merged geometry
     for (const n of [...this.arms, ...this.legs]) n.geometry.dispose();
     this.mat.dispose(); this.limbMat.dispose();
   }

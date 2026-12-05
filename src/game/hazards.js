@@ -396,10 +396,9 @@ export class Hazards {
     this.critters = this.critters.filter((c) => !c.dead);
     for (const e of this.entities) e.update(dt);
     this.entities = this.entities.filter((e) => !e.dead);
-    // fire lights
-    const L = G.world.fireLights;
-    const sorted = [...this.fires].sort((a, b) => b.I - a.I);
-    L.forEach((l, i) => { const f = sorted[i]; if (f) { l.position.copy(f.pos).setY(f.pos.y + 0.4); l.intensity = (3 + Math.random() * 2) * f.I * 2; } else l.intensity = 0; });
+    // the world's effect light follows the biggest fire
+    let big = null; for (const f of this.fires) if (!f.dead && (!big || f.I > big.I)) big = f;
+    G.world.fireFocus = big;
     G.audio.setLoop('fire', Math.min(0.5, this.fires.reduce((a, f) => a + f.I, 0) * 0.15));
     // dirt drains reputation a little
     const dirt = this.messes.length + G.items.floorFoodCount() * 0.5;

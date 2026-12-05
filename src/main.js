@@ -19,21 +19,28 @@ import { CRITTERS } from './models/critters.js';
 import { Stations } from './game/stations.js';
 import { Player, Input } from './game/player.js';
 import { CustomerManager } from './game/customers.js';
-import { Hazards } from './game/hazards.js';
+import { Hazards, MESS_TYPES } from './game/hazards.js';
 import { events } from './game/events.js';
 import { prog } from './game/progression.js';
 import { day } from './game/day.js';
 import { orders } from './game/orders.js';
 import { tutorial } from './game/tutorial.js';
 import { ui } from './ui/ui.js';
-import { JellyNPC, randomLook } from './models/npc.js';
+import { JellyNPC, randomLook, presetLook } from './models/npc.js';
+import { discoBall } from './models/decor.js';
 import { initTouch, isTouchDevice } from './ui/touch.js';
 import { updateTweens, updateTimers, clamp, damp, rand, pick } from './core/util.js';
 
 Object.assign(G, { sdk, save, audio, prog, day, events, orders, tutorial, ui });
 audio.music = music;
 G.mods = defaultMods();
+// interactable hitboxes; `version` bumps on every change so the player can cache the raycast list
 G.hitboxSet = new Set();
+G.hitboxSet.version = 0;
+{ const S = G.hitboxSet, add = S.add.bind(S), del = S.delete.bind(S), clr = S.clear.bind(S);
+  S.add = (o) => { if (!S.has(o)) S.version++; return add(o); };
+  S.delete = (o) => { const r = del(o); if (r) S.version++; return r; };
+  S.clear = () => { S.version++; return clr(); }; }
 G.showcase = false;
 window.__G = G; // debugging handle
 
@@ -53,7 +60,14 @@ function enableLiteMaterials() {
 // instead of freezing on the first rendered frame.
 async function warmupShaders(renderer, scene, camera, from, to) {
   const t0 = performance.now();
-  try { renderer.compile(scene, camera); } catch (e) { console.warn(e); return; }
+  // Compile for the render target the scene is really drawn into (the post-processing buffer: linear output, no
+  // tone mapping). Compiling for the screen produced different shader variants, so most of the real ones were
+  // still compiled the first time each object appeared in-game: a visible hitch every time.
+  const prevRT = renderer.getRenderTarget();
+  try {
+    renderer.setRenderTarget(G.post && G.post.composer ? G.post.composer.readBuffer : prevRT);
+    renderer.compile(scene, camera);
+  } catch (e) { console.warn(e); return; } finally { renderer.setRenderTarget(prevRT); }
   const progs = renderer.info.programs.slice();
   const parallel = renderer.extensions.has('KHR_parallel_shader_compile');
   if (parallel) {
@@ -71,6 +85,12 @@ async function warmupShaders(renderer, scene, camera, from, to) {
   }
 }
 
+// render resolution per quality level (x device pixels). resDrop = extra step when even 'low' is too slow.
+function pixelRatioFor(q) {
+  const base = q === 'high' ? 1.5 : q === 'medium' ? 1.0 : G.isMobile ? 0.9 : 0.85;
+  return Math.min(window.devicePixelRatio || 1, base) * (G.resDrop ? 0.75 : 1);
+}
+
 function guessQuality() {
   if (isTouchDevice()) return 'low';
   try {
@@ -80,8 +100,9 @@ function guessQuality() {
     const dbg = gl.getExtension('WEBGL_debug_renderer_info');
     const r = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)).toLowerCase() : '';
     if (/swiftshader|llvmpipe|software|mali-4|adreno \(tm\) 3/.test(r)) return 'low';
-    if (/intel|uhd|iris|mali|adreno|powervr|apple gpu/.test(r) && !/apple m\d/.test(r)) return 'medium';
-    return 'high';
+    // 'high' only for clearly dedicated GPUs (and Apple M-chips); integrated / unknown GPUs start on medium
+    if (/nvidia|geforce|quadro|rtx|gtx|radeon rx|radeon pro|apple m\d/.test(r)) return 'high';
+    return 'medium';
   } catch (e) { return 'medium'; }
 }
 
@@ -107,10 +128,11 @@ async function boot() {
   G.quality = S.quality === 'auto' ? G.autoQuality : S.quality;
   G.isMobile = isTouchDevice();
   G.lite = G.quality === 'low';
+  G.geoDetail = G.lite ? 0.6 : 1; // fewer segments on curved shapes on phones / weak GPUs
   if (G.lite) enableLiteMaterials();
 
   const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', stencil: false, depth: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, G.quality === 'high' ? 2 : G.quality === 'medium' ? 1.25 : G.isMobile ? 1 : 0.85));
+  renderer.setPixelRatio(pixelRatioFor(G.quality));
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.shadowMap.enabled = G.quality !== 'low';
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -125,7 +147,8 @@ async function boot() {
   scene.background = new THREE.Color('#9fc3e8');
   scene.fog = new THREE.FogExp2('#d9d2c5', 0.0);
   G.scene = scene;
-  const camera = new THREE.PerspectiveCamera(S.fov || 75, window.innerWidth / window.innerHeight, 0.03, 300);
+  // near plane 6cm (was 3cm): doubles depth precision, which stops thin/coplanar surfaces flickering on real GPUs
+  const camera = new THREE.PerspectiveCamera(S.fov || 75, window.innerWidth / window.innerHeight, 0.06, 300);
   scene.add(camera);
   G.camera = camera;
   const pmrem = new THREE.PMREMGenerator(renderer);
@@ -174,12 +197,24 @@ async function boot() {
   for (const type of Object.keys(ITEM_DEFS)) { try { const it = new Item(type); warmItems.push(it); warm.add(it.group); } catch (e) { /* ignore */ } }
   for (let i = 0; i < 4; i++) { try { warm.add(new JellyNPC(randomLook()).root); } catch (e) { /* ignore */ } }
   for (const k of Object.keys(CRITTERS)) { try { warm.add(CRITTERS[k].build().root); } catch (e) { /* ignore */ } }
+  // ...plus the few things only chaos events create (ghost customers, the disco ball, every kind of mess)
+  const warmNPCs = [];
+  for (const look of ['ghost', 'sal', 'alien']) { try { const n = new JellyNPC(presetLook(look)); warmNPCs.push(n); warm.add(n.root); } catch (e) { /* ignore */ } }
+  try { warm.add(discoBall()); } catch (e) { /* ignore */ }
+  const warmMess = [];
+  for (const t of Object.keys(MESS_TYPES)) { try { const m = G.hazards.spawnMess(t, new THREE.Vector3(0, 0, 0)); m.group.position.y = -50; warmMess.push(m); } catch (e) { /* ignore */ } }
+  for (const n of warmNPCs) { try { n.update(0.016); n.update(0.016); } catch (e) { /* ignore */ } }
   warm.position.set(0, -50, 0);
   scene.add(warm);
   await warmupShaders(renderer, scene, camera, 0.72, 0.97);
   scene.remove(warm);
   for (const it of warmItems) G.items.remove(it); // Item registers itself in the live list; take them out again
+  for (const m of warmMess) { m.clean(true); m.group.parent && m.group.parent.remove(m.group); }
+  G.hazards.messes = G.hazards.messes.filter((m) => !warmMess.includes(m));
+  // (warm NPCs are NOT disposed: disposing their materials would also free the shaders we just compiled)
+  warmNPCs.length = 0;
   world.setTimeOfDay(0.05);
+  syncShadows();
   G.post.render(); // first full frame (post + any remaining shaders) while the loading screen is still up
   mark('compile(' + renderer.info.programs.length + ' programs)');
   ui.showLoading(1, 'Opening the doors!');
@@ -265,15 +300,24 @@ G.nextDay = async () => {
   G.input.requestLock();
   setTimeout(() => { if (G.state === 'playing' && !G.input.active) G.pause(); }, 400);
 };
-G.applyQuality = (q) => {
+// the key light's shadow map is static: redraw it only when the room changed (see World.addStaticCasters)
+function syncShadows() {
+  const W = G.world;
+  if (W && W.shadowDirty && G.renderer.shadowMap.enabled) { W.key.shadow.needsUpdate = true; W.shadowDirty = false; }
+}
+
+// keepShadows: automatic downgrades leave shadows as they are. Switching shadows on/off recompiles EVERY
+// shader (a multi-second freeze on weak GPUs), and static shadows are cheap now anyway.
+G.applyQuality = (q, { keepShadows = false } = {}) => {
   G.quality = q;
   const r = G.renderer;
-  r.setPixelRatio(Math.min(window.devicePixelRatio, q === 'high' ? 2 : q === 'medium' ? 1.25 : G.resDrop ? 0.7 : G.isMobile ? 1 : 0.85));
+  r.setPixelRatio(pixelRatioFor(q));
   r.setSize(window.innerWidth, window.innerHeight);
-  const sh = q !== 'low';
+  const sh = keepShadows ? r.shadowMap.enabled : q !== 'low';
   if (r.shadowMap.enabled !== sh) { r.shadowMap.enabled = sh; G.world.key.castShadow = sh; G.scene.traverse((o) => { if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => (m.needsUpdate = true)); }); }
   G.world.key.shadow.mapSize.set(q === 'high' ? 2048 : 1024, q === 'high' ? 2048 : 1024);
   if (G.world.key.shadow.map) { G.world.key.shadow.map.dispose(); G.world.key.shadow.map = null; }
+  G.world.shadowsDirty();
   G.post.build(q);
   onResize();
 };
@@ -337,8 +381,29 @@ G.simStep = (n = 1, dt = 0.05) => {
   }
 };
 
+// ---------- adaptive quality ----------
+// Keeps watching the real frame rate during play (not just once at the start). Over 4-second windows it steps
+// down one level when the game runs below ~40 fps: high -> medium -> low -> low at a lower resolution.
+// One-off hitches (tab switches, a shader compile) are ignored; it never steps back up on its own.
+let aqT = 0, aqN = 0, aqSlow = 0, aqCool = 3;
+function autoQuality(rawDt) {
+  if (save.data.settings.quality !== 'auto' || G.resDrop) return;
+  if (aqCool > 0) { aqCool -= rawDt; return; }            // let things settle after a change
+  if (rawDt > 0.25) return;                                 // a hitch, not the steady frame rate
+  aqT += rawDt; aqN++; if (rawDt > 1 / 40) aqSlow++;
+  if (aqT < 4) return;
+  const avg = aqT / aqN, slowShare = aqSlow / aqN;
+  aqT = 0; aqN = 0; aqSlow = 0;
+  if (avg <= 1 / 40 && slowShare < 0.35) return;
+  if (G.quality === 'high') G.applyQuality('medium', { keepShadows: true });
+  else if (G.quality === 'medium') G.applyQuality('low', { keepShadows: true });
+  else { G.resDrop = true; G.applyQuality('low', { keepShadows: true }); }
+  ui.toast('⚙️ Graphics adjusted for smoother play', 'small');
+  aqCool = 3;
+}
+
 // ---------- main loop ----------
-let last = 0, frameAcc = 0, frames = 0, qualityChecked = false, slowT = 0, fpsAcc = 0, fpsN = 0;
+let last = 0, slowT = 0, fpsAcc = 0, fpsN = 0;
 const tmpV = new THREE.Vector3();
 function loop(now) {
   requestAnimationFrame(loop);
@@ -352,16 +417,7 @@ function loop(now) {
 
   if (G.state === 'playing') {
     simUpdate(dt);
-    // auto quality downgrade
-    if (save.data.settings.quality === 'auto' && !qualityChecked) {
-      frameAcc += dt; frames++;
-      if (frameAcc > 6) {
-        const avg = frameAcc / frames;
-        if (avg > 1 / 32 && G.quality !== 'low') { G.applyQuality(G.quality === 'high' ? 'medium' : 'low'); ui.toast('⚙️ Graphics adjusted for smoother play', 'small'); frameAcc = 0; frames = 0; }
-        else if (avg > 1 / 26 && G.quality === 'low' && !G.resDrop) { G.resDrop = true; G.applyQuality('low'); qualityChecked = true; } // still slow: render at a lower resolution
-        else qualityChecked = true;
-      }
-    }
+    autoQuality(rawDt);
   } else if (G.state !== 'paused') {
     // showcase camera for menus
     const t = G.time * 0.12;
@@ -379,9 +435,6 @@ function loop(now) {
   // lighting effects
   const M = G.mods;
   G.scene.fog.density = damp(G.scene.fog.density, M.fog, 2, dt);
-  const fl = W.flashlight;
-  fl.intensity = M.flashlight && G.state === 'playing' ? 30 : 0;
-  if (fl.intensity) { fl.position.copy(G.camera.position); fl.target.position.copy(tmpV.set(0, 0, -5).applyQuaternion(G.camera.quaternion).add(G.camera.position)); }
   W.pedestrianLights && 0;
   G.scene.environmentIntensity = 0.45 * (0.3 + 0.7 * M.lights);
   // eye glow during blackouts
@@ -400,6 +453,7 @@ function loop(now) {
   G.post.update(dt);
   ui.update(dt);
   G.renderer.info.reset();
+  syncShadows();
   G.post.render();
   G.input.endFrame();
   if (G.debug) { fpsAcc += rawDt; fpsN++; if (fpsAcc > 0.5) { const i = G.renderer.info.render; document.getElementById('dbg').textContent = `${Math.round(fpsN / fpsAcc)} fps · ${i.calls} calls · ${(i.triangles / 1000).toFixed(0)}k tris · ${G.quality}`; fpsAcc = 0; fpsN = 0; } }

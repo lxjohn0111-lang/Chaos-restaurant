@@ -432,3 +432,255 @@ module.exports.savecheck = async (page, shot, ev) => {
   console.log('meta after tutorial:', JSON.stringify(await ev(() => [__G.save.data.meta.served, __G.save.data.meta.servedKinds, __G.day.today.served, Object.keys(__G.save.data.meta.achievements)])));
   console.log('errors:', JSON.stringify(await ev(() => window.__errs.slice(0, 5))));
 };
+// close-ups of the kitchen counters (texture / z-fighting check)
+module.exports.counters = async (page, shot, ev) => {
+  await ev(helpers);
+  await ev(() => { __G.tutorial.finish(true); });
+  await page.waitForTimeout(1500);
+  await ev(() => document.getElementById('c-done') && document.getElementById('c-done').click());
+  await page.waitForTimeout(1500);
+  const views = [
+    ['c1_island', [0.3, -3.2], [0.0, 0.95, -4.3]],
+    ['c2_island_low', [-1.5, -3.5], [-2.2, 0.9, -4.3]],
+    ['c3_coldwell', [-3.0, -4.9], [-3.6, 0.9, -6.3]],
+    ['c4_grill', [-0.5, -5.0], [-1.0, 0.9, -6.4]],
+    ['c5_service', [0.0, -2.6], [-2.5, 1.0, -1.65]],
+    ['c6_long', [3.5, -3.3], [-3.0, 0.9, -4.3]]
+  ];
+  for (const [n, [gx, gz], [tx, ty, tz]] of views) {
+    await ev(([a, b, c, d, e]) => { __G.day.phase = 'tutorial'; __T.go(a, b); __T.aim(c, d, e); }, [gx, gz, tx, ty, tz]);
+    await page.waitForTimeout(400); await frames(page, 3);
+    await shot(n);
+  }
+  console.log(await ev(() => ({ q: __G.quality, lite: __G.lite, pr: __G.renderer.getPixelRatio(), calls: __G.renderer.info.render.calls, tris: __G.renderer.info.render.triangles })));
+};
+// where do draw calls / triangles / JS time go during a busy shift?
+module.exports.drawstats = async (page, shot, ev) => {
+  await ev(helpers);
+  await ev(() => { __G.tutorial.finish(true); });
+  await page.waitForTimeout(1500);
+  await ev(() => document.getElementById('c-done') && document.getElementById('c-done').click());
+  await page.waitForTimeout(1500);
+  await ev(() => { __G.day.phase = 'open'; __G.events.schedT = 9999; for (let i = 0; i < 6; i++) { const c = __G.customers.spawn({ instantSeat: true }); if (c && i < 5) c.takeOrder(); } __T.go(0, -3.2); __T.aim(0, 1.0, 2.0); });
+  await page.waitForTimeout(1500); await frames(page, 3);
+  console.log(await ev(() => {
+    const G = __G, cam = G.camera; cam.updateMatrixWorld();
+    const fr = new (G.camera.constructor.__proto__.__proto__.constructor === Object ? Object : Object)();
+    const THREE = { Frustum: G.scene.constructor };
+    const proj = cam.projectionMatrix.clone().multiply(cam.matrixWorldInverse);
+    // manual frustum via renderer.info on a single render of subsets is hard; count visible meshes by top-level group
+    const groups = new Map(); let total = 0, tris = 0;
+    const top = (o) => { let p = o; const chain = []; while (p.parent && p.parent !== G.scene) { chain.push(p.name || p.type); p = p.parent; } return (p.name || p.type) + '>' + (chain.length > 1 ? chain[chain.length - 2] : ''); };
+    G.scene.traverseVisible((o) => {
+      if (!(o.isMesh || o.isPoints || o.isLine || o.isSprite)) return;
+      if (o.material && (o.material.visible === false)) return;
+      const k = top(o).slice(0, 50);
+      const t = o.geometry && o.geometry.index ? o.geometry.index.count / 3 : (o.geometry && o.geometry.attributes.position ? o.geometry.attributes.position.count / 3 : 0);
+      const inst = o.isInstancedMesh ? o.count : 1;
+      const g = groups.get(k) || { n: 0, tris: 0, cast: 0 }; g.n++; g.tris += t * inst; if (o.castShadow) g.cast++; groups.set(k, g); total++; tris += t * inst;
+    });
+    const rows = [...groups.entries()].sort((a, b) => b[1].n - a[1].n).slice(0, 25).map(([k, g]) => `${String(g.n).padStart(4)} meshes ${String(Math.round(g.tris / 1000)).padStart(5)}k tris  cast ${String(g.cast).padStart(4)}  ${k}`);
+    const byTris = [...groups.entries()].sort((a, b) => b[1].tris - a[1].tris).slice(0, 12).map(([k, g]) => `${String(Math.round(g.tris / 1000)).padStart(5)}k tris ${String(g.n).padStart(4)} meshes  ${k}`);
+    let casters = 0; G.scene.traverseVisible((o) => { if (o.isMesh && o.castShadow) casters++; });
+    const lights = []; G.scene.traverse((o) => { if (o.isLight) lights.push(o.type + (o.castShadow ? '(sh)' : '')); });
+    return `visible renderables ${total}, tris ${Math.round(tris / 1000)}k, shadow casters ${casters}\nrender.calls ${G.renderer.info.render.calls}, render.tris ${Math.round(G.renderer.info.render.triangles / 1000)}k, programs ${G.renderer.info.programs.length}, textures ${G.renderer.info.memory.textures}, geometries ${G.renderer.info.memory.geometries}\nlights: ${lights.join(', ')}\n--- by count\n${rows.join('\n')}\n--- by tris\n${byTris.join('\n')}`;
+  }));
+  // JS CPU profile of ~8s of play
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 500 }); await cdp.send('Profiler.start');
+  const t0 = Date.now(); const nf = await ev(() => new Promise((res) => { let n = 0; const t = performance.now(); const f = () => { n++; if (performance.now() - t < 8000) requestAnimationFrame(f); else res(n); }; requestAnimationFrame(f); }));
+  const { profile } = await cdp.send('Profiler.stop');
+  const byId = new Map(profile.nodes.map((n) => [n.id, n])); const self = new Map(); const dt = profile.timeDeltas;
+  profile.samples.forEach((id, i) => { const n = byId.get(id); const k = `${n.callFrame.functionName || '(anon)'} ${n.callFrame.url.split('/').pop()}:${n.callFrame.lineNumber}`; self.set(k, (self.get(k) || 0) + (dt[i] || 0)); });
+  const parent = new Map(); for (const n of profile.nodes) for (const c of n.children || []) parent.set(c, n.id);
+  const incl = new Map();
+  profile.samples.forEach((id, i) => { const seen = new Set(); let cur = id; while (cur !== undefined) { const n = byId.get(cur); const k = n.callFrame.functionName || '(anon)'; if (!seen.has(k)) { incl.set(k, (incl.get(k) || 0) + (dt[i] || 0)); seen.add(k); } cur = parent.get(cur); } });
+  console.log(`frames in 8s: ${nf}`);
+  console.log('--- self ms per frame'); for (const [k, t] of [...self.entries()].sort((a, b) => b[1] - a[1]).slice(0, 22)) console.log((t / 1000 / nf).toFixed(2).padStart(7) + '  ' + k);
+  const want = ['loop', 'simUpdate', 'render', 'renderBufferDirect', 'projectObject', 'update', 'updateInteract', 'intersectObjects', 'updateHUD', 'project', 'tick', 'updateTags'];
+  console.log('--- inclusive ms per frame'); for (const [k, t] of [...incl.entries()].sort((a, b) => b[1] - a[1]).slice(0, 40)) console.log((t / 1000 / nf).toFixed(2).padStart(7) + '  ' + k);
+};
+module.exports.meshowners = async (page, shot, ev) => {
+  await ev(helpers);
+  await ev(() => { __G.tutorial.finish(true); });
+  await page.waitForTimeout(1500);
+  await ev(() => document.getElementById('c-done') && document.getElementById('c-done').click());
+  await page.waitForTimeout(1500);
+  await ev(() => { __G.day.phase = 'open'; __G.events.schedT = 9999; for (let i = 0; i < 6; i++) { const c = __G.customers.spawn({ instantSeat: true }); if (c && i < 5) c.takeOrder(); } __T.go(0, -3.2); __T.aim(0, 1.0, 2.0); });
+  await page.waitForTimeout(1500); await frames(page, 2);
+  console.log(await ev(() => {
+    const G = __G;
+    const equipOf = new Map(); for (const [k, g] of Object.entries(G.world.equip)) equipOf.set(g, 'equip:' + k);
+    const cls = (o) => {
+      if (o.userData.baked && o.parent === G.world.staticRoot) return 'world-baked';
+      let p = o;
+      while (p) {
+        if (p.userData && p.userData.item) return 'item:' + p.userData.item.type + ':' + p.userData.item.state;
+        if (p.userData && p.userData.npc) return 'npc';
+        if (equipOf.has(p)) return equipOf.get(p) + (o.userData.baked ? '(baked)' : '(live)');
+        if (p === G.world.dyn) return 'dyn-other:' + (o.parent && o.parent.type);
+        if (p.isCamera) return 'camera(hands/held)';
+        p = p.parent;
+      }
+      return 'other';
+    };
+    const m = new Map(); let n = 0;
+    G.scene.traverseVisible((o) => {
+      if (!(o.isMesh || o.isPoints || o.isSprite || o.isLine)) return; if (o.material && o.material.visible === false) return;
+      const k0 = cls(o); const k = k0.startsWith('item:') ? 'item:' + k0.split(':')[2] : k0;
+      const t = o.geometry.index ? o.geometry.index.count / 3 : o.geometry.attributes.position.count / 3;
+      const e = m.get(k) || { n: 0, tris: 0, cast: 0, mats: new Set() }; e.n++; e.tris += t * (o.isInstancedMesh ? o.count : 1); if (o.castShadow) e.cast++; e.mats.add(o.material.uuid); m.set(k, e); n++;
+    });
+    const items = new Map(); for (const it of G.items.list) items.set(it.state, (items.get(it.state) || 0) + 1);
+    return [...m.entries()].sort((a, b) => b[1].n - a[1].n).map(([k, e]) => `${String(e.n).padStart(4)} meshes ${String(Math.round(e.tris / 1000)).padStart(4)}k tris cast ${String(e.cast).padStart(3)} mats ${String(e.mats.size).padStart(3)}  ${k}`).join('\n') + `\nTOTAL ${n}\nitems by state: ${JSON.stringify([...items])}\ncustomers ${G.customers.all.length}`;
+  }));
+};
+module.exports.mergewhy = async (page, shot, ev) => {
+  console.log(await ev(() => {
+    const G = __G; const why = new Map(); const ex = new Map();
+    const add = (k, m) => { why.set(k, (why.get(k) || 0) + 1); if (!ex.has(k)) ex.set(k, []); if (ex.get(k).length < 6) ex.get(k).push(m.name + (m.map ? '[map:' + (m.map.image && m.map.image.width) + ']' : '')); };
+    const roots = [G.world.staticRoot, ...Object.values(G.world.equip)];
+    const seen = new Set();
+    for (const r of roots) r.traverse((o) => {
+      if (!o.isMesh || !o.userData.baked || seen.has(o.material)) return; seen.add(o.material);
+      const m = o.material;
+      if (m.userData.merged) return add('MERGED', m);
+      if (!m.isMeshStandardMaterial) return add('type:' + m.type, m);
+      if (m.transparent) return add('transparent', m);
+      if ((m.emissive.r + m.emissive.g + m.emissive.b) > 0.001) return add('emissive', m);
+      for (const k in m) { const v = m[k]; if (v && v.isTexture) return add('texture:' + k, m); }
+      if (m.userData.noMerge) return add('noMerge', m);
+      if (Object.prototype.hasOwnProperty.call(m, 'onBeforeCompile')) return add('custom shader', m);
+      add('other', m);
+    });
+    return [...why.entries()].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${String(n).padStart(4)} ${k}  e.g. ${ex.get(k).join(', ')}`).join('\n');
+  }));
+};
+module.exports.otherwhat = async (page, shot, ev) => {
+  console.log(await ev(() => {
+    const G = __G, W = G.world; const out = new Map();
+    const label = (c) => { for (const [k, v] of Object.entries(W)) { if (v === c) return 'W.' + k; if (Array.isArray(v) && v.includes(c)) return 'W.' + k + '[]'; } for (const t of W.tables) { if (t.group === c) return 'table.group'; if (t.chairGroup === c) return 'table.chairGroup'; } return (c.name || c.type) + '#' + c.children.length; };
+    for (const c of W.root.children) {
+      let n = 0, mats = new Set(); c.traverseVisible((o) => { if (o.isMesh && o.material.visible !== false) { n++; mats.add(o.material.uuid); } });
+      if (!n) continue; const k = label(c); const e = out.get(k) || { n: 0, m: 0, cnt: 0 }; e.n += n; e.m += mats.size; e.cnt++; out.set(k, e);
+    }
+    const sc = []; for (const c of G.scene.children) if (c !== W.root && c !== W.staticRoot && c !== W.dyn) { let n = 0; c.traverseVisible((o) => { if (o.isMesh) n++; }); if (n) sc.push((c.name || c.type) + ':' + n); }
+    return [...out.entries()].sort((a, b) => b[1].n - a[1].n).map(([k, e]) => `${String(e.n).padStart(4)} meshes in ${e.cnt} objs  ${k}`).join('\n') + '\nscene-level: ' + sc.join(', ');
+  }));
+};
+module.exports.rootkids = async (page, shot, ev) => {
+  console.log(await ev(() => {
+    const W = __G.world; const rows = [];
+    for (const c of W.root.children) {
+      let n = 0, anim = 0, ud = new Set(); c.traverse((o) => { if (o.isMesh && o.visible) n++; if (o.userData && typeof o.userData.update === 'function') anim++; for (const k of Object.keys(o.userData || {})) ud.add(k); });
+      if (n < 3) continue;
+      const tbl = W.tables.find((t) => t.group === c || t.chairGroup === c);
+      rows.push(`${String(n).padStart(3)} meshes pos(${c.position.x.toFixed(1)},${c.position.y.toFixed(1)},${c.position.z.toFixed(1)}) anim:${anim} ${tbl ? 'TABLE' : ''} ud:[${[...ud].join(',')}] noBake:${!!c.userData.noBake}`);
+    }
+    return rows.join('\n');
+  }));
+};
+module.exports.atlascand = async (page, shot, ev) => {
+  console.log(await ev(() => {
+    const G = __G, W = G.world; const rows = new Map(); let cand = 0, total = 0;
+    const roots = [W.staticRoot, ...Object.values(W.equip), W.jukebox, W.clock];
+    const seen = new Set();
+    for (const r of roots) r.traverse((o) => {
+      if (!o.isMesh || !o.userData.baked || seen.has(o)) return; seen.add(o); total++;
+      const m = o.material; if (!m.map) return;
+      const t = m.map, img = t.image;
+      const uv = o.geometry.attributes.uv; let mn = 1e9, mx = -1e9; for (let i = 0; i < uv.count * 2; i++) { const v = uv.array[i]; if (v < mn) mn = v; if (v > mx) mx = v; }
+      const others = ['normalMap', 'roughnessMap', 'emissiveMap', 'alphaMap', 'metalnessMap', 'aoMap'].filter((k) => m[k]);
+      const reason = !img || !img.width ? 'noimg' : img.width > 512 || img.height > 512 ? 'big ' + img.width + 'x' + img.height : t.repeat.x !== 1 || t.repeat.y !== 1 ? 'repeat' : (mn < -0.01 || mx > 1.01) ? 'uv ' + mn.toFixed(1) + '..' + mx.toFixed(1) : others.length ? 'maps:' + others.join('+') : m.transparent ? 'transparent' : !m.isMeshStandardMaterial ? m.type : 'CANDIDATE ' + img.width + 'x' + img.height;
+      if (reason.startsWith('CANDIDATE')) cand++;
+      const k = reason.replace(/ \d+x\d+$/, '');
+      rows.set(k, (rows.get(k) || 0) + 1);
+    });
+    return `baked meshes ${total}, atlas candidates ${cand}\n` + [...rows.entries()].sort((a, b) => b[1] - a[1]).map(([k, n]) => String(n).padStart(4) + ' ' + k).join('\n');
+  }));
+};
+module.exports.npcshot = async (page, shot, ev) => {
+  await ev(helpers);
+  await ev(() => { __G.tutorial.finish(true); });
+  await page.waitForTimeout(1500);
+  await ev(() => document.getElementById('c-done') && document.getElementById('c-done').click());
+  await page.waitForTimeout(1500);
+  await ev(() => { __G.day.phase = 'open'; __G.events.schedT = 9999; for (let i = 0; i < 6; i++) { const c = __G.customers.spawn({ instantSeat: true }); if (c) c.takeOrder(); } });
+  // stand close to two tables and look at the customers
+  const tabs = await ev(() => __G.customers.all.filter((c) => c.table).slice(0, 3).map((c) => [c.pos.x, c.pos.z]));
+  let i = 0;
+  for (const [x, z] of tabs) { await ev(([a, b]) => { __T.go(a + 0.2, b - 1.4); __T.aim(a, 1.05, b); }, [x, z]); await page.waitForTimeout(500); await frames(page, 3); await shot('npc' + (i++)); }
+  await ev(() => { __T.go(0, -2.6); __T.aim(0, 1.0, 3.0); }); await page.waitForTimeout(500); await frames(page, 3); await shot('npc_room');
+  console.log(await ev(() => { let n = 0; for (const c of __G.customers.all) c.npc.root.traverseVisible((o) => { if (o.isMesh && o.material.visible !== false) n++; }); return 'customers ' + __G.customers.all.length + ', NPC meshes ' + n + ', per NPC ' + (n / __G.customers.all.length).toFixed(1) + ', calls ' + __G.renderer.info.render.calls; }));
+};
+// which events compile NEW shaders mid-game (each = a hitch)? runs every event via the sim stepper (fast)
+module.exports.evprogs = async (page, shot, ev) => {
+  await ev(() => { __G.tutorial.finish(true); });
+  await page.waitForTimeout(1500);
+  await ev(() => { document.querySelector('#c-done') && document.querySelector('#c-done').click(); });
+  await page.waitForTimeout(2000);
+  await ev(() => { __G.day.phase = 'open'; __G.day.introT = 0; __G.events.schedT = 9999; for (let i = 0; i < 3; i++) __G.customers.spawn({ instantSeat: true }); });
+  await frames(page, 3);
+  const base = await ev(() => __G.renderer.info.programs.length);
+  console.log('programs at start of shift', base);
+  const ids = await ev(() => __G.events.defs.map((d) => d.id));
+  const hits = [];
+  for (const id of ids) {
+    const before = await ev(() => __G.renderer.info.programs.length);
+    await ev((id) => { try { __G.events.trigger(id); } catch (e) {} __G.simStep(10, 0.05); }, id);
+    await frames(page, 2);
+    const after = await ev(() => __G.renderer.info.programs.length);
+    if (after > before) hits.push(`${id}: +${after - before}`);
+    await ev(() => { __G.events.reset(); __G.hazards.clearAll(); __G.mods = (window.__dm || (() => __G.mods))(); });
+  }
+  console.log('events that compiled new shaders:', hits.length ? hits.join(', ') : 'none');
+  console.log('programs at end', await ev(() => __G.renderer.info.programs.length));
+};
+module.exports.progdiff = async (page, shot, ev) => {
+  await ev(() => { __G.tutorial.finish(true); });
+  await page.waitForTimeout(1500);
+  await ev(() => { document.querySelector('#c-done') && document.querySelector('#c-done').click(); });
+  await page.waitForTimeout(2000);
+  await ev(() => { __G.day.phase = 'open'; __G.day.introT = 0; __G.events.schedT = 9999; for (let i = 0; i < 3; i++) __G.customers.spawn({ instantSeat: true }); });
+  await frames(page, 3);
+  for (const id of (process.env.EVS || 'ghost,disco,soda_flood').split(',')) {
+    const before = await ev(() => __G.renderer.info.programs.map((p) => p.cacheKey));
+    await ev((id) => { __G.events.trigger(id); __G.simStep(10, 0.05); }, id);
+    await frames(page, 2);
+    const diff = await ev((b) => { const set = new Set(b); return __G.renderer.info.programs.filter((p) => !set.has(p.cacheKey)).map((p) => { const k = p.cacheKey; const mats = []; __G.scene.traverse((o) => { if (o.material && !Array.isArray(o.material) && __G.renderer.properties.get(o.material).currentProgram === p) mats.push(o.material.type + ':' + (o.material.name || '') + (o.material.transparent ? ':tr' : '') + (o.material.vertexColors ? ':vc' : '') + (o.material.map ? ':map' : '') + '@' + (o.parent && (o.parent.type + ':' + (o.parent.userData && Object.keys(o.parent.userData).join('|'))))); }); return p.name + ' <- ' + [...new Set(mats)].slice(0, 4).join(' ; '); }); }, before);
+    console.log(id, '=>', JSON.stringify(diff));
+    await ev(() => { __G.events.reset(); __G.hazards.clearAll(); __G.mods = (window.__dm || (() => __G.mods))(); });
+  }
+};
+module.exports.keydiff = async (page, shot, ev) => {
+  await ev(() => { __G.tutorial.finish(true); });
+  await page.waitForTimeout(1500);
+  await ev(() => { document.querySelector('#c-done') && document.querySelector('#c-done').click(); });
+  await page.waitForTimeout(2000);
+  await ev(() => { __G.day.phase = 'open'; __G.events.schedT = 9999; });
+  await frames(page, 3);
+  const id = process.env.EV || 'ghost';
+  const before = await ev(() => __G.renderer.info.programs.map((p) => p.cacheKey));
+  await ev((id) => { __G.events.trigger(id); __G.simStep(10, 0.05); }, id);
+  await frames(page, 2);
+  console.log(await ev(([b, same]) => {
+    const set = new Set(b); const out = [];
+    for (const p of __G.renderer.info.programs) {
+      if (set.has(p.cacheKey)) continue;
+      const nk = p.cacheKey.split(',');
+      let best = null, bd = 1e9;
+      for (const k of b) { const ok = k.split(','); if (ok.length !== nk.length || (same && ok[52] !== nk[52])) continue; let d = 0; for (let i = 0; i < ok.length; i++) if (ok[i] !== nk[i]) d++; if (d < bd) { bd = d; best = ok; } }
+      const diffs = []; if (best) for (let i = 0; i < nk.length; i++) if (best[i] !== nk[i]) diffs.push(i + ': ' + String(best[i]).slice(0, 40) + ' -> ' + String(nk[i]).slice(0, 40));
+      out.push('NEW (' + bd + ' diffs): ' + diffs.join(' | '));
+    }
+    return out.join('\n');
+  }, [before, !!process.env.SAMEOPQ]));
+};
+module.exports.transp = async (page, shot, ev) => {
+  const cnt = () => ev(() => { const ps = __G.renderer.info.programs; return ps.length + ' programs, non-opaque: ' + ps.filter((p) => { const k = p.cacheKey.split(','); return k[52] !== undefined && !(+k[52] & (1 << 17)); }).length; });
+  console.log('after boot', await cnt());
+  await ev(() => { __G.tutorial.finish(true); }); await page.waitForTimeout(1500);
+  console.log('after tutorial.finish', await cnt());
+  await ev(() => { document.querySelector('#c-done') && document.querySelector('#c-done').click(); }); await page.waitForTimeout(2000);
+  console.log('after customize done', await cnt());
+};

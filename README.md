@@ -76,13 +76,16 @@ Without the CrazyGames SDK (for example on localhost or with an ad blocker) the 
 
 Audio is muted and the `AudioContext` suspended while an ad plays. The game loop pauses during midgame ads. No `alert`/`confirm`, no external links, and keys like Space and arrows don't scroll the page.
 
-## Loading speed and mobile performance
+## Loading speed and performance
 
 - **Small download:** one ~300 KB (gzipped) script, a CSS file and three web fonts. All models, textures, sounds and music are generated on the device, so there are no assets to download.
 - **The loading screen paints instantly:** it's plain HTML/CSS in `index.html`, ahead of the SDK script and the game bundle.
-- **No first-frame freeze:** every shader (the restaurant, every food and tool, customers and critters) is compiled during the loading bar, in small chunks (or in parallel with `KHR_parallel_shader_compile` where the GPU supports it). Nothing compiles mid-shift.
-- **"Lite" rendering on phones and weak GPUs** (the `low` quality preset, picked automatically on touch devices): no clearcoat or sheen (physical materials become standard ones, so there are fewer and cheaper shaders), smaller procedural textures without normal maps, no shadows, no bloom, no MSAA, pixel ratio capped at 1, one pedestrian outside instead of two.
-- **Adaptive quality:** after a few seconds of play the game measures the frame rate. It steps down from high to medium to low, and on low it drops the render resolution once more if the device is still struggling.
+- **No hitches mid-shift:** every shader (the restaurant, every food and tool, customers, critters, and the things only chaos events create) is compiled during the loading bar, for the post-processing render target the game really draws into. It runs in small chunks, or in parallel with `KHR_parallel_shader_compile` where the GPU supports it.
+- **Few draw calls:** static geometry is baked per material. Plain-coloured materials are merged into shared vertex-coloured ones, and small label/sign/poster canvases are packed into texture atlases (`src/gfx/atlas.js`; a packed canvas that's redrawn at runtime updates its atlas slot automatically). Each customer's hat, hair, clothes and face accessories are merged too, and tiny face details are hidden beyond ~5 m.
+- **Static shadows:** only the room casts into the key light's shadow map. It's redrawn only when the room changes (customisation, decor, unlocked tables), not every frame. Customers get a cheap blob shadow, which also works on low quality.
+- **Fewer lights and triangles:** one shared effect light handles the flashlight, fires and the disco ball. Rounded boxes use as many corner segments as their radius needs, and curved shapes use fewer segments on low quality.
+- **"Lite" rendering on phones and weak GPUs** (the `low` preset, automatic on touch devices): standard instead of physical materials, smaller textures without normal maps, no shadow maps, no bloom, no MSAA, and a capped pixel ratio.
+- **Adaptive quality:** the starting preset depends on the GPU (high only for dedicated GPUs and Apple M-chips). During play the frame rate is watched continuously: below ~40 fps it steps down from high to medium to low, then to a lower resolution. Automatic steps never toggle shadows, because that would recompile every shader.
 
 ## Project structure
 

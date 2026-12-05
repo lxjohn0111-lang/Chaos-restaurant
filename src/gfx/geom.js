@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { noise2, seeded } from '../core/util.js';
+import { G } from '../core/state.js';
+import { atlasable, atlasSlot, remapUV, flushAtlas } from './atlas.js';
 
 export const geoCache = new Map();
 export function cachedGeo(key, fn) {
@@ -10,15 +12,23 @@ export function cachedGeo(key, fn) {
   return geoCache.get(key);
 }
 
+// Geometry detail: segment counts scale with G.geoDetail (1 normally, lower on "lite"/phones).
+const D = (n, min) => Math.max(min, Math.round(n * (G.geoDetail || 1)));
+
+// Rounded box. The corner segments follow the corner radius: a 2 mm bevel on a handle doesn't need the
+// 588 triangles a 3-segment rounded box costs (1 segment = 108 tris, 2 = 300).
 export function rbox(w, h, d, r = 0.02, seg = 3) {
-  return cachedGeo(`rbox${w.toFixed(3)}_${h.toFixed(3)}_${d.toFixed(3)}_${r}_${seg}`, () => new RoundedBoxGeometry(w, h, d, seg, Math.min(r, w / 2 - 0.001, h / 2 - 0.001, d / 2 - 0.001)));
+  const rr = Math.min(r, w / 2 - 0.001, h / 2 - 0.001, d / 2 - 0.001);
+  let sg = Math.min(seg, rr < 0.006 ? 1 : rr < 0.025 ? 2 : 3);
+  if (G.lite) sg = rr < 0.02 ? 1 : Math.min(sg, 2);
+  return cachedGeo(`rbox${w.toFixed(3)}_${h.toFixed(3)}_${d.toFixed(3)}_${r}_${sg}`, () => new RoundedBoxGeometry(w, h, d, sg, rr));
 }
 export function box(w, h, d) { return cachedGeo(`box${w}_${h}_${d}`, () => new THREE.BoxGeometry(w, h, d)); }
-export function cyl(rt, rb, h, seg = 24, open = false) { return cachedGeo(`cyl${rt}_${rb}_${h}_${seg}_${open}`, () => new THREE.CylinderGeometry(rt, rb, h, seg, 1, open)); }
-export function sphere(r, ws = 20, hs = 14) { return cachedGeo(`sph${r}_${ws}_${hs}`, () => new THREE.SphereGeometry(r, ws, hs)); }
-export function torus(r, t, rs = 10, ts = 28, arc = Math.PI * 2) { return cachedGeo(`tor${r}_${t}_${rs}_${ts}_${arc.toFixed(3)}`, () => new THREE.TorusGeometry(r, t, rs, ts, arc)); }
-export function cone(r, h, seg = 20) { return cachedGeo(`cone${r}_${h}_${seg}`, () => new THREE.ConeGeometry(r, h, seg)); }
-export function capsule(r, len, cs = 6, rs = 12) { return cachedGeo(`cap${r}_${len}_${cs}_${rs}`, () => new THREE.CapsuleGeometry(r, len, cs, rs)); }
+export function cyl(rt, rb, h, seg = 24, open = false) { seg = D(seg, 6); return cachedGeo(`cyl${rt}_${rb}_${h}_${seg}_${open}`, () => new THREE.CylinderGeometry(rt, rb, h, seg, 1, open)); }
+export function sphere(r, ws = 20, hs = 14) { ws = D(ws, 6); hs = D(hs, 4); return cachedGeo(`sph${r}_${ws}_${hs}`, () => new THREE.SphereGeometry(r, ws, hs)); }
+export function torus(r, t, rs = 10, ts = 28, arc = Math.PI * 2) { rs = D(rs, 4); ts = D(ts, 8); return cachedGeo(`tor${r}_${t}_${rs}_${ts}_${arc.toFixed(3)}`, () => new THREE.TorusGeometry(r, t, rs, ts, arc)); }
+export function cone(r, h, seg = 20) { seg = D(seg, 6); return cachedGeo(`cone${r}_${h}_${seg}`, () => new THREE.ConeGeometry(r, h, seg)); }
+export function capsule(r, len, cs = 6, rs = 12) { cs = D(cs, 2); rs = D(rs, 6); return cachedGeo(`cap${r}_${len}_${cs}_${rs}`, () => new THREE.CapsuleGeometry(r, len, cs, rs)); }
 
 // Lathe from [r, y] pairs with optional smoothing (Catmull-Rom resample).
 export function lathe(points, segs = 32, smoothN = 0, key = null) {
@@ -28,7 +38,7 @@ export function lathe(points, segs = 32, smoothN = 0, key = null) {
       const curve = new THREE.SplineCurve(pts);
       pts = curve.getPoints(smoothN).map((p) => new THREE.Vector2(Math.max(0.0001, p.x), p.y));
     }
-    const g = new THREE.LatheGeometry(pts, segs);
+    const g = new THREE.LatheGeometry(pts, D(segs, 8));
     g.computeVertexNormals();
     return g;
   };
@@ -210,6 +220,76 @@ function normalizeGeo(g, needColor) {
   return geo;
 }
 
+// Box-projected UVs in the (world / group) space the geometry is baked into: each face takes the two
+// axes it spans, so a texture has the same scale on every face regardless of the box's size.
+function boxProjectUV(geo, scale) {
+  const pos = geo.attributes.position, nor = geo.attributes.normal, uv = geo.attributes.uv;
+  const k = 1 / scale;
+  for (let i = 0; i < pos.count; i++) {
+    const nx = Math.abs(nor.getX(i)), ny = Math.abs(nor.getY(i)), nz = Math.abs(nor.getZ(i));
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    if (ny >= nx && ny >= nz) uv.setXY(i, x * k, z * k);
+    else if (nx >= nz) uv.setXY(i, z * k, y * k);
+    else uv.setXY(i, x * k, y * k);
+  }
+  uv.needsUpdate = true;
+}
+
+// Plain, untextured, opaque, non-emissive standard materials that differ only in colour can share ONE
+// vertex-coloured material when baked: dozens of draw calls become one. Materials the game changes at
+// runtime are textured / emissive / not baked, and can opt out with userData.noMerge.
+const q = (v, s = 0.05) => Math.round(v / s) * s;
+function textureKeys(m) { const ks = []; for (const k in m) { const v = m[k]; if (v && v.isTexture) ks.push(k); } return ks; }
+// material parameters that must match for two materials to share one (ignoring colour and the colour map)
+function paramKey(m) {
+  if (!m.isMeshStandardMaterial || m.vertexColors || m.transparent || m.opacity < 1 || m.alphaTest > 0 || !m.visible) return null;
+  if (m.userData.noMerge || Object.prototype.hasOwnProperty.call(m, 'onBeforeCompile') || m.polygonOffset || m.wireframe) return null;
+  if ((m.emissive.r + m.emissive.g + m.emissive.b) > 0.001) return null; // may be lit up at runtime
+  let k = `${m.type}|${m.side}|${m.flatShading ? 1 : 0}|${q(m.roughness).toFixed(2)}|${q(m.metalness).toFixed(2)}|${q(m.envMapIntensity, 0.1).toFixed(1)}|${m.depthWrite ? 1 : 0}`;
+  if (m.isMeshPhysicalMaterial) {
+    if (m.transmission > 0 || m.iridescence > 0) return null;
+    k += `|${q(m.clearcoat, 0.1).toFixed(1)}|${q(m.clearcoatRoughness, 0.1).toFixed(1)}|${q(m.sheen, 0.1).toFixed(1)}|${q(m.sheenRoughness, 0.1).toFixed(1)}|${m.sheenColor ? m.sheenColor.getHexString() : ''}|${q(m.ior, 0.1).toFixed(1)}|${q(m.specularIntensity, 0.1).toFixed(1)}`;
+  }
+  return k;
+}
+function mergeKey(m) { const k = paramKey(m); return k && textureKeys(m).length === 0 ? k : null; }
+// textured with ONE small static canvas map, UVs inside 0..1 -> can go into the atlas
+function atlasKey(m, geo) {
+  if (m.userData.boxUV) return null; // tiling textures (brushed steel) can't live in an atlas
+  const k = paramKey(m); if (!k) return null;
+  const tk = textureKeys(m); if (tk.length !== 1 || tk[0] !== 'map' || !atlasable(m.map)) return null;
+  const uv = geo.attributes.uv; if (!uv) return null;
+  for (let i = 0; i < uv.array.length; i++) { const v = uv.array[i]; if (v < -0.01 || v > 1.01) return null; }
+  return k;
+}
+const sharedAtlas = new Map();
+function sharedAtlasMaterial(page, key, like) {
+  const kk = page.index + '|' + key;
+  if (sharedAtlas.has(kk)) return sharedAtlas.get(kk);
+  const m = like.clone();
+  m.map = page.tex; m.color.set(0xffffff); m.vertexColors = true;
+  m.roughness = q(like.roughness); m.metalness = q(like.metalness);
+  m.name = 'atlas-vc'; m.userData = { merged: true };
+  sharedAtlas.set(kk, m);
+  return m;
+}
+const sharedVC = new Map();
+function sharedVCMaterial(key, like) {
+  if (sharedVC.has(key)) return sharedVC.get(key);
+  const m = like.clone();
+  m.color.set(0xffffff); m.vertexColors = true;
+  m.roughness = q(like.roughness); m.metalness = q(like.metalness);
+  m.name = 'merged-vc'; m.userData = { merged: true };
+  sharedVC.set(key, m);
+  return m;
+}
+function paint(geo, color) {
+  const n = geo.attributes.position.count;
+  const c = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { c[i * 3] = color.r; c[i * 3 + 1] = color.g; c[i * 3 + 2] = color.b; }
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
+}
+
 export function bakeStatic(root, parent, relativeTo = null) {
   root.updateMatrixWorld(true);
   const inv = relativeTo ? new THREE.Matrix4().copy(relativeTo.matrixWorld).invert() : null;
@@ -223,18 +303,24 @@ export function bakeStatic(root, parent, relativeTo = null) {
     if (skip) return;
     if (Array.isArray(o.material)) return;
     if (!o.visible || !o.material.visible) { remove.push(o); return; }
-    const key = o.material.uuid + '|' + (o.castShadow ? 1 : 0) + (o.receiveShadow ? 1 : 0);
-    if (!groups.has(key)) groups.set(key, { mat: o.material, cast: o.castShadow, recv: o.receiveShadow, geos: [] });
-    const geo = normalizeGeo(o.geometry, !!o.material.vertexColors);
+    const mk = mergeKey(o.material);
+    const ak = mk ? null : atlasKey(o.material, o.geometry);
+    const slot = ak ? atlasSlot(o.material.map) : null;
+    const sh = (o.castShadow ? 1 : 0) + '' + (o.receiveShadow ? 1 : 0);
+    const key = mk ? 'vc|' + mk + '|' + sh : slot ? 'atl|' + slot.page.index + '|' + ak + '|' + sh : o.material.uuid + '|' + sh;
+    if (!groups.has(key)) groups.set(key, { mat: mk ? sharedVCMaterial(mk, o.material) : slot ? sharedAtlasMaterial(slot.page, ak, o.material) : o.material, cast: o.castShadow, recv: o.receiveShadow, geos: [] });
+    const geo = normalizeGeo(o.geometry, !!o.material.vertexColors || !!mk || !!slot);
+    if (mk || slot) paint(geo, o.material.color);
+    if (slot) remapUV(geo, slot);
     if (inv) rel.multiplyMatrices(inv, o.matrixWorld); else rel.copy(o.matrixWorld);
     geo.applyMatrix4(rel);
+    if (o.material.userData.boxUV) boxProjectUV(geo, o.material.userData.boxUV);
     groups.get(key).geos.push(geo);
     remove.push(o);
   });
   for (const o of remove) o.parent && o.parent.remove(o);
   const out = [];
   for (const g of groups.values()) {
-    // chunk to keep index ranges sane
     const merged = mergeGeometries(g.geos, false);
     if (!merged) { console.warn('merge failed for', g.mat.name); continue; }
     merged.computeBoundingSphere();
@@ -246,6 +332,7 @@ export function bakeStatic(root, parent, relativeTo = null) {
     out.push(m);
     g.geos.forEach((x) => x.dispose());
   }
+  flushAtlas();
   return out;
 }
 

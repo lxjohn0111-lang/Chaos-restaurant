@@ -322,7 +322,7 @@ export class Player {
     const I = G.input;
     this.hover = null;
     let prompt = null;
-    this._hbList = [...G.hitboxSet];
+    if (this._hbVer !== G.hitboxSet.version) { this._hbVer = G.hitboxSet.version; this._hbList = [...G.hitboxSet]; }
     // touch: taps interact with whatever you tap, wherever it is on screen
     if (!this.frozen && I.touch && I.taps.length) {
       for (const t of I.taps) {

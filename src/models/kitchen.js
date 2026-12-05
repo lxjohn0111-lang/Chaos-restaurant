@@ -18,7 +18,8 @@ function knob(parent, x, y, z, color = '#1d1d1f', rotX = Math.PI / 2) {
 
 function cabinetBase(g, w, d, h, opts = {}) {
   // body
-  mesh(rbox(w, h - 0.1, d - 0.02, 0.01), opts.bodyMat || M.steel, 0, (h - 0.1) / 2 + 0.1, -0.01, { parent: g });
+  // (body stops 2 cm below h so its top face is hidden inside the counter-top slab instead of z-fighting with it)
+  mesh(rbox(w, h - 0.12, d - 0.02, 0.01), opts.bodyMat || M.steel, 0, (h - 0.12) / 2 + 0.1, -0.01, { parent: g });
   // kick plate
   mesh(rbox(w - 0.04, 0.1, d - 0.08, 0.005), M.blackMetal, 0, 0.05, -0.03, { parent: g });
   // doors with handles
@@ -29,7 +30,7 @@ function cabinetBase(g, w, d, h, opts = {}) {
     mesh(rbox(dw - 0.03, h - 0.28, 0.02, 0.008), opts.doorMat || M.steel, x, (h - 0.28) / 2 + 0.14, d / 2 - 0.01, { parent: g });
     mesh(cyl(0.008, 0.008, Math.min(0.3, dw - 0.15), 8), M.chrome, x, h - 0.22, d / 2 + 0.03, { parent: g, rz: Math.PI / 2 });
     for (const s of [-1, 1]) mesh(cyl(0.006, 0.006, 0.03, 6), M.chrome, x + s * Math.min(0.15, (dw - 0.15) / 2), h - 0.22, d / 2 + 0.012, { parent: g, rx: Math.PI / 2 });
-    if (opts.vents) for (let k = 0; k < 4; k++) mesh(rbox(dw * 0.5, 0.008, 0.005, 0.002), M.blackMetal, x, 0.2 + k * 0.03, d / 2 + 0.001, { parent: g, cast: false });
+    if (opts.vents) for (let k = 0; k < 4; k++) mesh(rbox(dw * 0.5, 0.008, 0.006, 0.002), M.blackMetal, x, 0.2 + k * 0.03, d / 2 + 0.004, { parent: g, cast: false });
   }
 }
 

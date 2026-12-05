@@ -92,7 +92,10 @@ export class Post {
     this.composer.addPass(this.renderPass);
     this.bloom = null;
     if (quality !== 'low') {
-      this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.6, 0.42, 1.6);
+      const div = quality === 'high' ? 2 : 4; // medium: quarter-resolution bloom (much cheaper, looks the same)
+      this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x / div, size.y / div), 0.6, 0.42, 1.6);
+      const bs = this.bloom.setSize.bind(this.bloom); // (UnrealBloomPass always halves the size it's given)
+      this.bloom.setSize = (w, h) => bs(Math.round(w * 2 / div), Math.round(h * 2 / div));
       this.composer.addPass(this.bloom);
     }
     this.grade = new ShaderPass(GradeShader);

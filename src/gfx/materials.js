@@ -53,6 +53,9 @@ export const M = {};
 export function initMaterials() {
   M.steel = new THREE.MeshStandardMaterial({ color: '#c8ccd2', metalness: 0.8, roughness: 0.42, map: brushedMetal('#c9ccd1') });
   M.steelDark = new THREE.MeshStandardMaterial({ color: '#7a7f86', metalness: 0.8, roughness: 0.4, map: brushedMetal('#9a9ea4') });
+  // brushed steel gets world-scale box-projected UVs when baked (1 texture tile per 0.8 m), so the brush lines have
+  // the same size on a 6 m counter top, a door and a 4 cm edge instead of being stretched / squashed per face
+  M.steel.userData.boxUV = 0.8; M.steelDark.userData.boxUV = 0.8;
   M.chrome = mat('#e8ecf0', { metal: 1, rough: 0.12 });
   M.blackMetal = mat('#2a2b2e', { metal: 0.6, rough: 0.45 });
   M.rubber = mat('#1d1d1f', { rough: 0.9 });
