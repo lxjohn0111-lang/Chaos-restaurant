@@ -7,6 +7,10 @@ const TAP_MAX = 1200;      // safety cap on tap duration (ms)
 const TAP_MOVE = 12;       // max finger travel for a tap (px)
 const HOLD_MS = 320;       // still finger this long = long-press (hold action)
 
+// pointer capture is a nice-to-have (keeps a dragging finger on its element); it can throw on some
+// browsers/devices, and that must never break the touch handler
+function capture(el, id) { try { el.setPointerCapture && el.setPointerCapture(id); } catch (e) { /* ignore */ } }
+
 export function isTouchDevice() {
   const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
   const fine = window.matchMedia && window.matchMedia('(any-pointer: fine)').matches;
@@ -47,7 +51,7 @@ export function initTouch(input) {
     if (e.pointerType === 'mouse') return;
     e.preventDefault();
     input.enableTouch();
-    zone.setPointerCapture && zone.setPointerCapture(e.pointerId);
+    capture(zone, e.pointerId);
     const leftSide = e.clientX < window.innerWidth * 0.42;
     const joyBusy = [...fingers.values()].some((f) => f.kind === 'joy');
     const f = { id: e.pointerId, kind: leftSide && !joyBusy ? 'joy' : 'look', ox: e.clientX, oy: e.clientY, x: e.clientX, y: e.clientY, t: performance.now(), moved: 0, hold: false };
@@ -108,7 +112,7 @@ export function initTouch(input) {
   // buttons
   const btn = (id, down, up) => {
     const b = layer.querySelector(id);
-    b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); input.enableTouch(); b.classList.add('pressed'); b.setPointerCapture && b.setPointerCapture(e.pointerId); down && down(); }, { passive: false });
+    b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); input.enableTouch(); b.classList.add('pressed'); capture(b, e.pointerId); down && down(); }, { passive: false });
     const u = (e) => { if (!b.classList.contains('pressed')) return; b.classList.remove('pressed'); up && up(); };
     b.addEventListener('pointerup', u); b.addEventListener('pointercancel', u);
     b.addEventListener('contextmenu', (e) => e.preventDefault());

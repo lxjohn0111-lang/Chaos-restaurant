@@ -67,8 +67,11 @@ export const save = {
     return this.data;
   },
   write() {
+    clearTimeout(this._t); this._t = null;
     try { sdk.setItem(KEY, JSON.stringify(this.data)); } catch (e) { console.warn('save failed', e); }
   },
+  // write now if a debounced save is still waiting (tab hidden / closed)
+  flush() { if (this._t) this.write(); },
   // debounce writes during gameplay
   soon() {
     clearTimeout(this._t);

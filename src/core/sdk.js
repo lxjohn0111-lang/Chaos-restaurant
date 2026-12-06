@@ -78,17 +78,28 @@ const sdk = {
     });
   },
 
-  // Data module (cloud-synced for logged in users). Falls back to localStorage.
+  // Progress is saved through the CrazyGames Data module (cloud-synced for logged-in players, stored by the SDK
+  // for guests). localStorage is only used when the SDK isn't available (local testing, ad blockers).
+  get hasData() { return !!(this.ready && this.SDK && this.SDK.data); },
   getItem(key) {
-    try { if (this.ready && this.SDK.data) { const v = this.SDK.data.getItem(key); if (v !== null && v !== undefined) return v; } } catch (e) {}
+    if (this.hasData) {
+      try {
+        const v = this.SDK.data.getItem(key);
+        if (v !== null && v !== undefined) return v;
+        // one-time migration: progress saved locally by an older build -> move it into the Data module
+        const old = window.localStorage.getItem(key);
+        if (old) { this.SDK.data.setItem(key, old); return old; }
+        return null;
+      } catch (e) { console.warn('[sdk] data.getItem failed', e); }
+    }
     try { return window.localStorage.getItem(key); } catch (e) { return null; }
   },
   setItem(key, value) {
-    try { if (this.ready && this.SDK.data) this.SDK.data.setItem(key, value); } catch (e) {}
+    if (this.hasData) { try { this.SDK.data.setItem(key, value); return; } catch (e) { console.warn('[sdk] data.setItem failed', e); } }
     try { window.localStorage.setItem(key, value); } catch (e) {}
   },
   removeItem(key) {
-    try { if (this.ready && this.SDK.data) this.SDK.data.removeItem(key); } catch (e) {}
+    if (this.hasData) { try { this.SDK.data.removeItem(key); return; } catch (e) {} }
     try { window.localStorage.removeItem(key); } catch (e) {}
   }
 };

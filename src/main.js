@@ -223,7 +223,8 @@ async function boot() {
   // pointer lock wiring
   G.input.onUnlock = () => { if (G.state === 'playing' && !G.input.fallback) G.pause(); };
   G.input.onLock = () => { if (G.state === 'paused' || G.state === 'intro') { ui.closeScreen(); G.setState('playing'); } };
-  document.addEventListener('visibilitychange', () => { if (document.hidden && G.state === 'playing') { G.input.exitLock(); G.pause(); } });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { save.flush(); if (G.state === 'playing') { G.input.exitLock(); G.pause(); } } });
+  window.addEventListener('pagehide', () => save.flush());
   window.addEventListener('resize', onResize);
   window.addEventListener('keydown', (e) => {
     if (e.code === 'Escape' && G.state === 'playing' && G.input.fallback) G.pause();

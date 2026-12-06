@@ -56,10 +56,17 @@ Without the CrazyGames SDK (for example on localhost or with an ad blocker) the 
 
 ## Uploading to CrazyGames
 
-1. `npm run build`
-2. Zip the **contents** of `dist/` (`index.html` must be at the root of the zip).
-3. Upload in the CrazyGames developer portal as an HTML5 game.
-4. Recommended settings: **desktop + mobile**, orientation **landscape**.
+Everything for the submission is in **`crazygames-upload/`**:
+
+| File | What it is |
+| --- | --- |
+| `chaos-cooking-simulator.zip` | The game: a zip with **one file**, `index.html`, with all JS, CSS and fonts inlined. Only the CrazyGames SDK is loaded from `sdk.crazygames.com`. |
+| `video-landscape-1920x1080.mp4` / `video-portrait-1080x1620.mp4` | Short gameplay videos |
+| `description.md` | Short description and controls text for the store page |
+
+Rebuild the zip with `npm run build:crazygames` (uses `vite.single.config.js` + `tools/build-crazygames.cjs`).
+Re-render the videos with `node tools/video.cjs <w> <h> <outDir> [seconds] [fps]` against a running `npx vite preview`, then encode the frames with ffmpeg.
+Recommended portal settings: **desktop + mobile**, orientation **landscape**, progress saving **via the CrazyGames Data module**.
 
 ### SDK integration (`src/core/sdk.js`)
 
@@ -72,7 +79,7 @@ Without the CrazyGames SDK (for example on localhost or with an ad blocker) the 
 | `ad.requestAd('midgame')` | Between days, from day 3 onwards, and when reopening after a game over |
 | `ad.requestAd('rewarded')` | **Second chance** after a game over (once per run), and **double today's tips** on the end-of-day screen |
 | `game.settings.muteAudio` + `addSettingsChangeListener` | Respected by the audio mixer |
-| `data.getItem` / `setItem` | Cloud-synced saves (mirrored to `localStorage`) |
+| `data.getItem` / `setItem` | All progress (chef level, spatulas, decor, customisation, achievements, current run). Synced to the player's account when logged in; `localStorage` is only used when the SDK isn't available. Pending saves are flushed when the tab is hidden or closed. |
 
 Audio is muted and the `AudioContext` suspended while an ad plays. The game loop pauses during midgame ads. No `alert`/`confirm`, no external links, and keys like Space and arrows don't scroll the page.
 
